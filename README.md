@@ -8,21 +8,24 @@ Press **Space** and the current frame is sent to a vision model running on your 
 (Gemma 4 E4B through Ollama by default). You get the original text and its translation side by side.
 No accounts, no subscriptions, no cloud required.
 
-**Live page:** <https://darkxex.github.io/OpenEmuLingo/> (the AI part still runs on your computer, see [GitHub Pages](#alternative-host-the-page-on-github-pages)).
+> **About this fork.** This is a modified copy of [darkxex/OpenEmuLingo](https://github.com/darkxex/OpenEmuLingo).
+> Changed on 2026-12-27: the built-in GBA-only emulator (gbajs) was replaced with
+> [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS), as the first step towards supporting more consoles.
+> It still plays Game Boy Advance games only. EmulatorJS is not stored in this repository: a one-time
+> `node setup.js` downloads it to your computer.
 
 ## Features
 
-- GBA emulation in the browser ([gbajs](https://github.com/endrift/gbajs)) with sound
+- GBA emulation in the browser ([EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) with the mGBA core) with sound
 - Manual, on-demand screen translation; the original text can be read aloud
 - Translation history with a pager; delete one dialog or all of them with **Delete all**
 - Learning mode: click a word for its meaning, reading, example sentences and notes
 - Vocabulary list with export to Anki
 - Manual save states, `.sav` import/export, `Ctrl+S` / `Ctrl+L`
-- Game speed ½×–3×, hold `Alt` for 2× turbo
+- Game speed 1× or 2×, hold `Alt` for 2× turbo
 - Light/dark themes, adjustable text size, English and Spanish interface
 - A help dialog explains how to start Ollama, download the model or run the server when something can't be reached
 - Responsive layout for small screens (icon buttons) and on-screen touch controls (D-pad with diagonals, A/B, L/R, Start/Select, 2× turbo). They show up automatically on touch devices and can be toggled in the menu
-- Can be hosted on GitHub Pages, using your local server for the AI (see [below](#alternative-host-the-page-on-github-pages))
 
 ## Screenshots
 
@@ -44,6 +47,7 @@ Screenshots use [Skyland](https://github.com/evanbowman/skyland) by evanbowman, 
 ## Requirements
 
 - [Node.js](https://nodejs.org) 18 or newer (no `npm install` needed, there are no dependencies)
+- An internet connection the first time, so `node setup.js` can download EmulatorJS (about 5 MB)
 - [Ollama](https://ollama.com)
 - About 10 GB of free RAM/VRAM for the default model (`gemma4:e4b`)
 - A modern browser (Chrome, Edge or Firefox)
@@ -101,7 +105,17 @@ git clone https://github.com/darkxex/OpenEmuLingo.git
 cd OpenEmuLingo
 ```
 
-## 4. Run it
+## 4. Download the emulator (once)
+
+```bash
+node setup.js
+```
+
+This downloads EmulatorJS 4.2.3 and its Game Boy Advance core from the npm registry into `public/ejs/`,
+after checking each download against a known fingerprint. You only need to do it once. After that the
+emulator works offline and the page does not contact any other website.
+
+## 5. Run it
 
 ```bash
 node server.js
@@ -116,6 +130,9 @@ Open <http://localhost:3000>.
 To use another port: `PORT=8080 node server.js` (PowerShell: `$env:PORT=8080; node server.js`).
 
 ## Alternative: host the page on GitHub Pages
+
+> Not available in this fork yet: the page now needs the EmulatorJS files that `node setup.js` downloads, and
+> the Pages workflow does not include them. The section below describes the original project.
 
 The emulator, save states and UI are static files, so they can be hosted on GitHub Pages. The AI
 part still runs on **your** machine: the hosted page calls a local `node server.js`, which talks to
@@ -145,7 +162,7 @@ Notes:
 
 The AI runs on your computer, so the phone talks to the server on your PC over your local network:
 
-1. On your computer, start Ollama and `node server.js` (steps 1–4 above).
+1. On your computer, start Ollama and `node server.js` (steps 1–5 above).
 2. Connect the phone to the **same Wi-Fi** network.
 3. Find your computer's local IP address (`ipconfig` on Windows, `ifconfig` or `ip a` on macOS/Linux),
    for example `192.168.1.20`.
@@ -178,9 +195,16 @@ Notes:
 ## Saves
 
 - **Save states** (`Ctrl+S` / `Ctrl+L`) are stored in your browser (IndexedDB), per ROM. Nothing is saved or
-  loaded automatically: a ROM always starts from the beginning until you press *Load*.
-- **In-game saves** (`.sav`): load one from the Menu → *Load .sav* (this resets the game, as on real
-  hardware) and download it with *Download .sav*.
+  loaded automatically: a ROM always starts from the beginning until you press *Load*. Save states made
+  before the switch to EmulatorJS cannot be read by it.
+- **In-game saves** (when you save inside the game) are also kept in your browser, under the ROM's file
+  name, and are loaded automatically the next time you open that ROM. They are written to the browser every
+  2 seconds, so wait a moment after the game says it has saved before closing the tab. If you rename the
+  ROM file, download the save first and load it again afterwards.
+- **`.sav` files**: load one from the Menu → *Load .sav* (this resets the game, as on real
+  hardware) and download the current one with *Download .sav*.
+- Both kinds of save live in this browser only. Clearing the site's data removes them, so use
+  *Download .sav* for anything you want to keep.
 
 ## Configuration
 
@@ -210,8 +234,9 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 
 ## Troubleshooting
 
+- **"The emulator isn't installed yet"**: run `node setup.js` in the project folder, then press *Try again*.
 - **A "how to fix it" dialog appears when translating**: the app can't reach the translation server, Ollama, or the
-  model. Follow the steps in the dialog (they are the same as steps 1–4 above) and press *Try again*.
+  model. Follow the steps in the dialog (they repeat the installation steps above) and press *Try again*.
 - **"Could not connect to Ollama"**: Ollama isn't running. Start the app or run `ollama serve`.
 - **"Model not installed"**: run `ollama pull gemma4:e4b` (or the model set in `OLLAMA_MODEL`).
 - **The hosted page looks outdated**: force a reload with `Ctrl+F5`. Assets are versioned on every deploy, but
@@ -228,8 +253,10 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 
 ```
 server.js        Static server + /api/translate and /api/word (Ollama or Gemini)
-public/app.js    UI, translation client, learning mode, save states, speed loop
-public/js/       gbajs emulator core (BSD-2) + savestate.js (own save-state support)
+setup.js         One-time download of EmulatorJS and the console cores into public/ejs/
+public/app.js    UI, translation client, learning mode, controls, saves and save states
+public/player.html   The small page that runs the game with EmulatorJS (shown in a frame inside index.html)
+public/ejs/      EmulatorJS and its cores, downloaded by setup.js (not part of this repository)
 public/index.html, style.css
 docs/            Screenshots used in this README
 .github/workflows/pages.yml   Deploys public/ to GitHub Pages
@@ -238,7 +265,10 @@ docs/            Screenshots used in this README
 ## Credits and license
 
 - OpenEmuLingo is released under the GPL-3.0 license (see `LICENSE`).
-- Emulator core: [gbajs](https://github.com/endrift/gbajs) by Jeffrey Pfau, BSD-2-Clause
-  (see `public/js/GBAJS-LICENSE.txt`).
+- Original project: [OpenEmuLingo](https://github.com/darkxex/OpenEmuLingo) by darkxex, GPL-3.0.
+- Emulator: [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) (GPL-3.0), a browser front end for
+  [RetroArch](https://github.com/libretro/RetroArch) (GPL-3.0). Game Boy Advance core:
+  [mGBA](https://github.com/mgba-emu/mgba) by Jeffrey Pfau (MPL-2.0). These are downloaded by `setup.js`
+  and are not included in this repository.
 - Not affiliated with Emulingo. This is an independent project with its own code.
 - Please only play games you own.

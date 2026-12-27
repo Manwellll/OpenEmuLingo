@@ -10,7 +10,7 @@ const path = require("path");
 const PORT = process.env.PORT || 3000;
 const PROVIDER = process.env.PROVIDER || "ollama";
 const PUBLIC = path.join(__dirname, "public");
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".bin": "application/octet-stream", ".png": "image/png" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".bin": "application/octet-stream", ".png": "image/png" };
 
 // ---- Prompt: pide texto + traducción separados por región (speaker / dialogue / choice)
 // Con learn=true añade material para APRENDER el idioma del juego (glosas, nota, vocabulario).
@@ -241,4 +241,7 @@ const server = http.createServer(async (req, res) => {
     send(status, { error: e.message, code: e.code, model: e.model });
   }
 });
-server.listen(PORT, () => console.log(`http://localhost:${PORT}  (modelo: ${PROVIDER})`));
+server.listen(PORT, () => {
+  console.log(`http://localhost:${PORT}  (modelo: ${PROVIDER})`);
+  if (!fs.existsSync(path.join(PUBLIC, "ejs", "loader.js"))) console.log("The emulator is not installed yet. Run this once:  node setup.js");
+});

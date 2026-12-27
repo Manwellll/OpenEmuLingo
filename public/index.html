@@ -25,33 +25,15 @@
 {"@context":"https://schema.org","@type":"WebApplication","name":"OpenEmuLingo","alternateName":"OpenEmuLingo - GBA Text Translator","url":"https://darkxex.github.io/OpenEmuLingo/","description":"Free and open source Game Boy Advance emulator that translates game text with local AI. Play GBA games in your browser, translate the screen with Ollama and Gemma, and learn the language with word meanings, examples and Anki export.","applicationCategory":"GameApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://www.gnu.org/licenses/gpl-3.0.html","inLanguage":["en","es"],"codeRepository":"https://github.com/darkxex/OpenEmuLingo"}
 </script>
 <link rel="stylesheet" href="style.css?v=__V__">
-<!-- Núcleo del emulador (gbajs, BSD-2) -->
-<script src="js/util.js?v=__V__"></script>
-<script src="js/core.js?v=__V__"></script>
-<script src="js/arm.js?v=__V__"></script>
-<script src="js/thumb.js?v=__V__"></script>
-<script src="js/mmu.js?v=__V__"></script>
-<script src="js/io.js?v=__V__"></script>
-<script src="js/audio.js?v=__V__"></script>
-<script src="js/video.js?v=__V__"></script>
-<script src="js/video/proxy.js?v=__V__"></script>
-<script src="js/video/software.js?v=__V__"></script>
-<script src="js/irq.js?v=__V__"></script>
-<script src="js/keypad.js?v=__V__"></script>
-<script src="js/sio.js?v=__V__"></script>
-<script src="js/savedata.js?v=__V__"></script>
-<script src="js/gpio.js?v=__V__"></script>
-<script src="js/gba.js?v=__V__"></script>
-<script src="js/savestate.js?v=__V__"></script>
 </head>
 <body>
 <main>
   <h1 class="sr-only">OpenEmuLingo - GBA Text Translator</h1>
   <p class="sr-only">OpenEmuLingo is a free and open source Game Boy Advance emulator that runs in your browser. Load your own GBA ROM, press Translate and a local AI vision model (Gemma through Ollama) shows the original text and its translation. Learning mode explains each word with meanings and example sentences, saves vocabulary and exports it to Anki.</p>
-  <noscript>OpenEmuLingo needs JavaScript enabled to run the GBA emulator.</noscript>
+  <noscript>OpenEmuLingo needs JavaScript enabled to run the emulator.</noscript>
   <section class="screen-col">
     <div class="screen-wrap">
-      <canvas id="screen" width="240" height="160"></canvas>
+      <div id="screen"></div><!-- the game's frame (player.html) is placed here by app.js -->
       <div id="boost" class="boost" hidden>▶▶ 2×</div>
       <label id="empty" for="rom"><span data-i18n="empty1"></span><br><small data-i18n="empty2"></small></label>
     </div>
@@ -110,7 +92,7 @@
       </div>
       <div class="row"><span data-i18n="speed"></span>
         <div class="seg" data-pref="speed">
-          <button data-val="0.5">½×</button><button data-val="1">1×</button><button data-val="2">2×</button><button data-val="3">3×</button>
+          <button data-val="1">1×</button><button data-val="2">2×</button>
         </div></div>
       <div class="row"><span data-i18n="textSize"></span>
         <div class="seg" data-pref="text">

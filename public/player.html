@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Game</title>
+<!-- This small page is shown inside the screen box of index.html and runs the game with EmulatorJS.
+     The next line stops it from contacting any other website: everything it needs is on this computer. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<style>
+  html, body, #game { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  /* OpenEmuLingo has its own buttons, so EmulatorJS's toolbar and right-click menu stay hidden. */
+  .ejs_menu_bar, .ejs_context_menu { display: none !important; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<script>
+  // index.html (the parent page) leaves what to run in OEL_BOOT just before it creates this frame. See bootGame() in app.js.
+  const boot = parent.OEL_BOOT;
+
+  // On localhost EmulatorJS asks its CDN whether a newer version exists. We stay on one fixed version (newer cores
+  // cannot read older save states), so that question is answered here with "nothing found" and never sent.
+  const realFetch = window.fetch;
+  window.fetch = (url, options) => String(url).startsWith("https://cdn.emulatorjs.org/")
+    ? Promise.resolve(new Response("", { status: 404 }))
+    : realFetch(url, options);
+
+  // SAFETY. EmulatorJS has a shutdown routine (its "exit" signal) that runs when the page closes or reloads. In
+  // version 4.2.3 that routine disconnects the save storage and then writes the now-empty folder back, which erases
+  // every in-game save kept in this browser. We never need the routine: app.js saves on its own and simply removes
+  // this frame. So the moment EmulatorJS creates its main object (the loader stores it in window.EJS_emulator), we
+  // make that object ignore "exit".
+  let emulator;
+  Object.defineProperty(window, "EJS_emulator", {
+    get: () => emulator,
+    set(created) {
+      emulator = created;
+      const callEvent = created.callEvent.bind(created);
+      created.callEvent = (name, data) => (name === "exit" ? 0 : callEvent(name, data));
+    },
+  });
+
+  window.EJS_player = "#game";
+  window.EJS_core = boot.core;             // which console, for example "gba"
+  window.EJS_gameUrl = new File([boot.file], boot.file.name); // the ROM file you picked; it stays in your browser
+                                           // (re-wrapped because EmulatorJS only accepts a File made in its own page)
+  window.EJS_pathtodata = "ejs/";          // the EmulatorJS files that setup.js downloaded
+  window.EJS_startOnLoaded = true;         // start right away, without EmulatorJS's own "Start Game" button
+  window.EJS_volume = boot.volume;
+  window.EJS_language = boot.language;     // language of EmulatorJS's own loading messages
+  window.EJS_disableAutoLang = false;      // (despite its name, false means: do not also guess from the system language)
+  window.EJS_noAutoFocus = true;           // keys are read by the parent page, so this frame never needs the keyboard
+  window.EJS_disableLocalStorage = true;   // settings are kept by the parent page, not by EmulatorJS
+  window.EJS_onGameStart = () => boot.onStart(window.EJS_emulator);
+</script>
+<script src="ejs/loader.js"></script>
+</body>
+</html>

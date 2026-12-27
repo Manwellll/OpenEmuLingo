@@ -1,12 +1,13 @@
 // Flujo (igual que el de Emulingo):
 //   1) pulsar Traducir / Espacio
-//   2) copiar el canvas de 240x160 a uno de 720x480 SIN suavizado y exportarlo a PNG base64
+//   2) pedir al emulador la pantalla a su resolución real, ampliarla SIN suavizado y exportarla a PNG base64
 //   3) POST /api/translate { imageBase64, requestId, sourceLanguage, targetLanguage }
 //   4) el servidor devuelve { original, translation, detectedLanguage, confidence, regions[] }
 //   5) mostrar cada región (speaker / dialogue / choice) en el panel
+//
+// Modified 2026-12-27: the emulator is now EmulatorJS (running in a frame, see player.html) instead of gbajs.
 
 const $ = (id) => document.getElementById(id);
-const canvas = $("screen");
 
 // ---------- Idioma de la interfaz (inglés por defecto) ----------
 // {nombre} se sustituye por los parámetros de t(). Para añadir un idioma basta otra entrada aquí.
@@ -49,6 +50,9 @@ const I18N = {
     lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", clickListen: "Click to listen",
     saveVocab: "+ Save to vocabulary", saved: "✓ Saved", wordFail: "Could not get the information ({status})",
     wordTip: "Tap for meaning and examples", delTitle: "Delete this translation",
+    starting: "Starting · {name}", startFail: "{name} could not be started. Is it a Game Boy Advance ROM?", captureFail: "Could not capture the game screen. Try again.", noSavePath: "This game does not use a save file",
+    helpEmuTitle: "The emulator isn't installed yet", helpEmuIntro: "OpenEmuLingo plays games with EmulatorJS, which is downloaded once to your computer (about 5 MB).",
+    stepSetup: "Open a terminal in the project folder and run:", stepSetupNote: "It needs an internet connection this one time. Nothing else is installed.",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -89,6 +93,9 @@ const I18N = {
     lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", clickListen: "Clic para escuchar",
     saveVocab: "+ Guardar en vocabulario", saved: "✓ Guardada", wordFail: "No se pudo obtener la información ({status})",
     wordTip: "Toca para ver significado y ejemplos", delTitle: "Borrar esta traducción",
+    starting: "Iniciando · {name}", startFail: "No se pudo iniciar {name}. ¿Es una ROM de Game Boy Advance?", captureFail: "No se pudo capturar la pantalla del juego. Inténtalo de nuevo.", noSavePath: "Este juego no usa archivo de guardado",
+    helpEmuTitle: "El emulador todavía no está instalado", helpEmuIntro: "OpenEmuLingo usa EmulatorJS para ejecutar los juegos; se descarga una sola vez a tu computadora (unos 5 MB).",
+    stepSetup: "Abre una terminal en la carpeta del proyecto y ejecuta:", stepSetupNote: "Solo esta vez necesita conexión a internet. No instala nada más.",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -105,81 +112,31 @@ function applyI18n() {
   document.querySelectorAll("#src option, #dst option").forEach((o) => { o.textContent = t("lang." + o.value); });
 }
 
-let gba = null;
-let frameCanvas = null;
-let romBuffer = null; // ROM en memoria, para poder reiniciarla al cargar un save
+// ---------- Emulator (EmulatorJS, in a frame) ----------
+// The game runs in its own small page (player.html) shown inside the screen box. Because it is a separate page, a
+// game can be swapped by replacing that frame while this page, with the lesson panel, stays exactly as it is.
+const CORE = "gba"; // the only console for now
+let ejs = null;     // EmulatorJS's main object inside the frame; null until a game is running
+let frame = null;   // the <iframe> that holds player.html
 let romName = "";
 
-// ---------- Velocidad del juego ----------
-// Bucle propio, con el mismo enfoque que Emulingo: requestAnimationFrame + acumulador de tiempo.
-// A 2×/3× se ejecutan varios frames por tick (hasta 6) y a ½× se saltan ticks. El setTimeout de gbajs no sirve
-// para esto: tiene un mínimo de ~4 ms y va derivando.
-const FRAME_MS = 1000 / 60;
-let boost = false; // Alt pulsado: 2× mientras se mantenga. No toca prefs.speed, así al soltar vuelve a lo que tenías.
-const speedNow = () => (boost ? 2 : prefs.speed);
-function installFrameLoop() {
-  let acc = 0;
-  let last = null;
-  let gen = 0; // cada pausa invalida los ticks que seguían esperando, para no duplicar el bucle al reanudar
-  const origPause = gba.pause;
-  gba.pause = function () {
-    gen++;
-    acc = 0;
-    last = null;
-    return origPause.apply(this, arguments);
-  };
-  window.queueFrame = (f) => {
-    const myGen = gen;
-    let done = false;
-    let raf = 0;
-    let to = 0;
-    const tick = () => {
-      if (done) return;
-      done = true;
-      cancelAnimationFrame(raf);
-      clearTimeout(to);
-      if (myGen !== gen) return;
-      const now = performance.now();
-      acc += (last === null ? FRAME_MS : Math.min(now - last, 250)) * speedNow();
-      last = now;
-      if (acc < FRAME_MS) return window.queueFrame(f); // ½×: todavía no toca un frame nuevo
-      let extra = Math.min(Math.floor(acc / FRAME_MS) - 1, 5);
-      while (extra-- > 0 && !gba.paused) {
-        gba.advanceFrame();
-        acc -= FRAME_MS;
-      }
-      acc = Math.min(acc - FRAME_MS, FRAME_MS);
-      f(); // runFunc de gbajs: vuelve a encolarse y avanza un frame
-    };
-    raf = requestAnimationFrame(tick);
-    to = setTimeout(tick, 34); // por si rAF se retrasa
-  };
+// Game speed uses EmulatorJS's fast-forward: normal is 1×, and the menu's 2× or holding Alt switch it on.
+let boost = false; // Alt held: 2× while it is down. It leaves prefs.speed alone, so letting go returns to what you had.
+let fastOn = false;
+function applySpeed() {
+  const fast = boost || prefs.speed === 2;
+  if (!ejs || fast === fastOn) return;
+  fastOn = fast;
+  ejs.gameManager.setFastForwardRatio(2);
+  ejs.gameManager.toggleFastForward(fast ? 1 : 0);
 }
 
-// ---------- Emulador ----------
-function startEmulator() {
-  gba = new GameBoyAdvance();
-  installFrameLoop();
-  gba.keypad.eatInput = true;
-  gba.setLogger((level, err) => console.error(err));
-  // El emulador dibuja en un canvas oculto de 240x160 reales; en cada frame lo copiamos
-  // al canvas visible (que el CSS agranda sin suavizar). Así la captura siempre es 240x160 exactos.
-  frameCanvas = document.createElement("canvas");
-  frameCanvas.width = 240;
-  frameCanvas.height = 160;
-  gba.setCanvasDirect(frameCanvas);
-  const view = canvas.getContext("2d");
-  gba.video.drawCallback = () => view.drawImage(frameCanvas, 0, 0);
-  gba.logLevel = gba.LOG_ERROR;
-  fetch("resources/bios.bin")
-    .then((r) => r.arrayBuffer())
-    .then((bios) => gba.setBios(bios));
-}
-
-// Chrome crea el AudioContext "suspended" hasta que hay un gesto del usuario; gbajs nunca llama a resume().
+// Browsers keep sound "suspended" until you click or press a key in the page that plays it. Our clicks and key
+// presses happen in this page, not inside the frame, so the frame's sound is woken up from here.
 function unlockAudio() {
-  const ctx = gba && gba.audio && gba.audio.context;
-  if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
+  const al = ejs && ejs.Module.AL && ejs.Module.AL.currentCtx;
+  const ctx = al && al.audioCtx;
+  if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
 }
 ["pointerdown", "keydown", "touchstart"].forEach((ev) => window.addEventListener(ev, unlockAudio));
 
@@ -189,6 +146,7 @@ let prefs = { ...DEFAULTS };
 let storedPrefs = {};
 try { storedPrefs = JSON.parse(localStorage.getItem("gbat-prefs") || "{}"); } catch {}
 Object.assign(prefs, storedPrefs);
+if (prefs.speed !== 1 && prefs.speed !== 2) prefs.speed = prefs.speed > 1 ? 2 : 1; // older versions also had ½× and 3×
 // Migración: antes la voz automática venía desactivada y savePrefs() guardaba ese false. Se activa una sola vez
 // (marca voiceDefault en lo GUARDADO, no en DEFAULTS); si luego la apagas, queda apagada.
 if (storedPrefs.voiceDefault !== 2) prefs.voice = true;
@@ -207,13 +165,9 @@ function applyPrefs() {
   $("padturbo").classList.toggle("on", boost);
   $("soundbtn").textContent = prefs.sound ? "🔊" : "🔇";
   $("boost").hidden = !boost;
-  if (gba) {
-    const a = gba.audio;
-    a.masterVolume = prefs.sound ? 1 : 0;
-    // El sonido NO se silencia al cambiar la velocidad: se consume al mismo ritmo al que el juego lo produce
-    // (a 2× suena más rápido y agudo, como un avance rápido), así el buffer no se desborda ni se corta.
-    if (a.baseResampleRatio === undefined) a.baseResampleRatio = a.resampleRatio;
-    a.resampleRatio = a.baseResampleRatio * speedNow();
+  if (ejs) {
+    ejs.setVolume(prefs.sound ? 1 : 0);
+    applySpeed();
   }
   document.querySelectorAll("[data-toggle]").forEach((tile) => {
     const on = !!prefs[tile.dataset.toggle];
@@ -277,14 +231,43 @@ window.addEventListener("keyup", (e) => {
 window.addEventListener("blur", () => setBoost(false));
 document.addEventListener("visibilitychange", () => { if (document.hidden) setBoost(false); });
 
+// ---------- Controls ----------
+// One list of buttons for the keyboard and the touch pad. The numbers are the button slots EmulatorJS uses for
+// every console (they come from RetroArch's standard gamepad).
+const BUTTON = { B: 0, SELECT: 2, START: 3, UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 8, L: 10, R: 11 };
+function press(name, down) {
+  if (ejs && name in BUTTON) ejs.gameManager.simulateInput(0, BUTTON[name], down ? 1 : 0);
+}
+
+// Keyboard. The game frame never has the keyboard focus: keys are read here and passed on, so the game responds
+// no matter where you last clicked. e.code is the key's position on the keyboard, so it works with any layout.
+const KEYMAP = { KeyZ: "A", KeyX: "B", KeyA: "L", KeyS: "R", Enter: "START", Backspace: "SELECT", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT" };
+const keysHeld = new Set(); // buttons held through the keyboard right now
+function releaseKeys() { keysHeld.forEach((name) => press(name, false)); keysHeld.clear(); }
+window.addEventListener("keydown", (e) => {
+  const name = KEYMAP[e.code];
+  if (!name || !ejs || menuOpen || !$("help").hidden || e.ctrlKey || e.metaKey) return; // Ctrl+S / Ctrl+L are shortcuts, not buttons
+  e.preventDefault(); // keeps Backspace, Enter and the arrows from also scrolling the page or pressing a focused button
+  if (e.repeat) return;
+  keysHeld.add(name);
+  press(name, true);
+});
+window.addEventListener("keyup", (e) => {
+  const name = KEYMAP[e.code];
+  if (!name || !keysHeld.delete(name)) return;
+  e.preventDefault();
+  press(name, false);
+});
+// if the window loses focus while a key is down, its "key up" never arrives: let go of everything here
+window.addEventListener("blur", releaseKeys);
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseKeys(); });
+
 // ---------- Controles táctiles ----------
-// Escriben directamente en el registro de teclas del emulador (como si fueran el teclado).
-const KEYBIT = { A: 0, B: 1, SELECT: 2, START: 3, RIGHT: 4, LEFT: 5, UP: 6, DOWN: 7, R: 8, L: 9 };
+// Pulsan los mismos botones que el teclado.
 const padHeld = new Set(); // teclas que mantiene el dedo ahora mismo
 function padKey(name, down) {
-  if (!gba || !(name in KEYBIT)) return;
-  const m = 1 << KEYBIT[name];
-  if (down) gba.keypad.currentDown &= ~m; else gba.keypad.currentDown |= m;
+  if (!(name in BUTTON)) return;
+  press(name, down);
   if (down) padHeld.add(name); else padHeld.delete(name);
 }
 function releasePad() { [...padHeld].forEach((k) => padKey(k, false)); document.querySelectorAll(".pbtn.down").forEach((b) => b.classList.remove("down")); }
@@ -336,20 +319,17 @@ window.addEventListener("blur", () => { dpadRelease(); releasePad(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) { dpadRelease(); releasePad(); } });
 
 // Una sola función decide si el juego corre: ni menú abierto ni ventana oculta/minimizada.
-// gba.pause() corta el audio (desconecta el ScriptProcessor) y detiene el bucle de frames.
 let menuOpen = false;
 function syncRun() {
-  if (!gba || !romBuffer) {
-    $("menu").querySelector(".menu-head small").textContent = t("paused");
-    return;
-  }
+  const label = $("menu").querySelector(".menu-head small");
+  if (!ejs) return void (label.textContent = t("paused"));
   const shouldRun = !menuOpen && !document.hidden;
-  if (shouldRun && gba.paused) { unlockAudio(); gba.runStable(); }
-  else if (!shouldRun && !gba.paused) gba.pause();
-  $("menu").querySelector(".menu-head small").textContent = shouldRun ? t("playing") : t("paused");
+  if (shouldRun) { unlockAudio(); ejs.play(); } else ejs.pause();
+  label.textContent = shouldRun ? t("playing") : t("paused");
 }
 function openMenu() {
   menuOpen = true;
+  releaseKeys();
   $("menu").hidden = false;
   $("menutitle").textContent = romName || "OpenEmuLingo";
   syncRun();
@@ -359,64 +339,112 @@ function closeMenu() {
   menuOpen = false;
   $("menu").hidden = true;
   syncRun();
-  canvas.focus();
+  if (document.activeElement) document.activeElement.blur(); // so Enter (Start) cannot re-press a menu button
 }
 $("menubtn").addEventListener("click", () => (menuOpen ? closeMenu() : openMenu()));
 $("resume").addEventListener("click", closeMenu);
 document.addEventListener("visibilitychange", () => {
+  if (document.hidden) flushSaves();
   syncRun();
 });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen) closeMenu(); });
 
+// ---------- Loading a game ----------
+// Checks that setup.js has been run, then puts a fresh player.html frame in the screen box. player.html reads what
+// to run from OEL_BOOT and calls onStart once the game is on screen.
+async function bootGame(file) {
+  const present = await Promise.all(["ejs/loader.js", "ejs/cores/reports/mgba.json"]
+    .map((url) => fetch(url, { method: "HEAD" }).then((r) => r.ok, () => false)));
+  if (present.includes(false)) return showHelp("emulator_missing", null, () => bootGame(file));
+  await flushSaves(); // let the game that is running store its in-game save before its frame goes away
+  if (frame) frame.remove();
+  ejs = null;
+  fastOn = false;
+  keysHeld.clear();
+  padHeld.clear();
+  romName = file.name;
+  romId = fingerprint(await file.arrayBuffer());
+  $("empty").style.display = "none";
+  setStatus(t("starting", { name: romName }));
+  const mine = (frame = document.createElement("iframe"));
+  frame.title = romName;
+  frame.tabIndex = -1;
+  window.OEL_BOOT = {
+    core: CORE,
+    file,
+    volume: prefs.sound ? 1 : 0,
+    language: prefs.ui === "es" ? "es-ES" : "en-US",
+    onStart(emulator) {
+      if (frame !== mine) return; // another game was loaded in the meantime
+      ejs = emulator;
+      setStatus(t("playingRom", { name: romName }));
+      applyPrefs(); // volume and speed
+      closeMenu(); // closes the menu if it was open and starts the game through syncRun()
+    },
+  };
+  frame.src = "player.html";
+  $("screen").replaceChildren(frame);
+  // When a game cannot start, EmulatorJS writes its own message inside the frame; say so in the status line too.
+  const watch = setInterval(() => {
+    if (frame !== mine || ejs) return clearInterval(watch);
+    const emulator = mine.contentWindow && mine.contentWindow.EJS_emulator;
+    if (emulator && emulator.failedToStart) { clearInterval(watch); setStatus(t("startFail", { name: romName }), true); }
+  }, 500);
+}
 $("rom").addEventListener("change", (e) => {
   const file = e.target.files[0];
-  if (!file) return;
-  unlockAudio();
-  file.arrayBuffer().then((buf) => {
-    romBuffer = buf;
-    romName = file.name;
-    gba.pause();
-    const ok = gba.setRom(buf.slice(0));
-    if (!ok) return setStatus(t("badRom"), true);
-    romId = fingerprint(buf);
-    unlockAudio();
-    $("empty").style.display = "none";
-    setStatus(t("playingRom", { name: file.name }));
-    // La ROM siempre arranca desde cero: los save states se cargan solo a mano (Load / Ctrl+L).
-    idb("readwrite", (st) => st.delete(stateKey("auto"))).catch(() => {}); // limpia autosaves de versiones anteriores
-    closeMenu(); // cierra el menú (si estaba abierto) y arranca vía syncRun()
-  });
   e.target.value = "";
+  if (file) bootGame(file);
 });
 
-// El juego lee la SRAM al arrancar, así que un .sav cargado en caliente no se vería:
-// reiniciamos la ROM, inyectamos el save y volvemos a arrancar.
+// ---------- In-game saves (the game's own save file) ----------
+// The emulator keeps the save file in this browser (IndexedDB), under the ROM's file name. It only writes the file
+// when asked, so we ask every 2 seconds (it takes about 0.2 ms), when the tab is hidden and before the game's frame
+// is replaced. A save made in the game is therefore safe about 2 seconds later.
+// (EmulatorJS's own save-on-close is switched off in player.html because it erases saves; see the note there.)
+function flushSaves() {
+  return new Promise((done) => {
+    if (!ejs) return done();
+    setTimeout(done, 1500); // never wait longer than this
+    try {
+      ejs.gameManager.saveSaveFiles();
+      ejs.gameManager.FS.syncfs(false, done);
+    } catch { done(); }
+  });
+}
+setInterval(() => {
+  try { if (ejs) ejs.gameManager.saveSaveFiles(); } catch {}
+}, 2000);
+
+// El juego lee su guardado al arrancar, así que un .sav cargado en caliente no se vería: se escribe el archivo,
+// se le pide al emulador que lo relea y se reinicia el juego.
 $("sav").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
-  if (!romBuffer) return setStatus(t("needRomThenSave"), true);
-  const data = await file.arrayBuffer();
-  gba.pause();
-  if (!gba.setRom(romBuffer.slice(0))) return setStatus(t("badRom"), true);
-  gba.setSavedata(data);
-  gba.storeSavedata(); // lo guarda también en localStorage para próximas sesiones
-  unlockAudio();
+  if (!ejs) return setStatus(t("needRomThenSave"), true);
+  const gm = ejs.gameManager;
+  const savePath = gm.getSaveFilePath();
+  if (!savePath) return setStatus(t("noSavePath"), true);
+  gm.writeFile(savePath, new Uint8Array(await file.arrayBuffer()));
+  gm.loadSaveFiles();
+  gm.restart();
   setStatus(t("savLoaded", { name: romName }));
   closeMenu();
 });
 
 $("dlsave").addEventListener("click", () => {
-  const sram = gba.mmu && gba.mmu.save;
-  if (!sram) return setStatus(t("noSramYet"), true);
+  if (!ejs) return setStatus(t("needRom"), true);
+  const data = ejs.gameManager.getSaveFile(); // this also asks the emulator to write the file first
+  if (!data) return setStatus(t("noSramYet"), true);
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([sram.buffer]));
-  a.download = (gba.rom && gba.rom.code ? gba.rom.code : "game") + ".sav";
+  a.href = URL.createObjectURL(new Blob([data]));
+  a.download = romName.replace(/\.[^.]+$/, "") + ".sav";
   a.click();
 });
 
 // ---------- Save states (instantáneas completas, como el Save de Emulingo) ----------
-// Se guardan en IndexedDB (aguanta cientos de KB por estado, localStorage no). Dos ranuras por ROM:
+// Se guardan en IndexedDB (aguanta cientos de KB por estado, localStorage no).
 // Solo la ranura "manual" (botón Save / Ctrl+S): nada se guarda ni se carga solo.
 let romId = "";
 function fingerprint(buf) { // identifica la ROM: tamaño + muestreo de bytes (distingue parches y versiones)
@@ -437,31 +465,28 @@ const idb = (mode, fn) => stateDB.then((db) => new Promise((res, rej) => {
   tx.oncomplete = () => res(req.result);
   tx.onerror = tx.onabort = () => rej(tx.error);
 }));
-const stateKey = (slot) => romId + ":" + slot;
+// ":ejs:" keeps these apart from states saved by the previous emulator (gbajs), which EmulatorJS cannot read.
+const stateKey = (slot) => romId + ":ejs:" + slot;
 const getState = (slot) => idb("readonly", (st) => st.get(stateKey(slot)));
 const putState = (slot) => {
-  const s = gba.saveState();
-  s.savedAt = Date.now();
+  const s = { data: ejs.gameManager.getState(), savedAt: Date.now() };
   return idb("readwrite", (st) => st.put(s, stateKey(slot)));
 };
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-// Reinicia la ROM y vuelca el estado encima (lo que no se guarda, como los canales de audio, se reconstruye).
 function applyState(s) {
-  gba.pause();
-  gba.setRom(romBuffer.slice(0));
   try {
-    gba.loadState(s);
+    ejs.play(); // the emulator only takes a state in while it is running
+    ejs.gameManager.loadState(s.data);
     return true;
   } catch (e) {
-    console.error("No se pudo restaurar el estado, se arranca de cero:", e);
-    gba.setRom(romBuffer.slice(0));
+    console.error("Could not restore the state:", e);
     return false;
   }
 }
 
 async function saveManual() {
-  if (!romBuffer) return setStatus(t("needRom"), true);
+  if (!ejs) return setStatus(t("needRom"), true);
   try {
     await putState("manual");
     setStatus(t("stateSaved", { time: clock(Date.now()) }));
@@ -469,7 +494,7 @@ async function saveManual() {
 }
 
 async function loadManual() {
-  if (!romBuffer) return setStatus(t("needRom"), true);
+  if (!ejs) return setStatus(t("needRom"), true);
   const s = await getState("manual").catch(() => null);
   if (!s) return setStatus(t("noState"), true);
   if (!applyState(s)) return setStatus(t("stateLoadFail"), true);
@@ -478,16 +503,15 @@ async function loadManual() {
 }
 
 async function restartGame() {
-  if (!romBuffer) return;
-  gba.pause();
-  gba.setRom(romBuffer.slice(0));
+  if (!ejs) return;
+  ejs.gameManager.restart();
   setStatus(t("restarted", { name: romName }));
   closeMenu();
 }
 
 async function refreshStateInfo() {
   const el = $("stateinfo");
-  if (!romBuffer) return (el.textContent = "");
+  if (!ejs) return (el.textContent = "");
   const m = await getState("manual").catch(() => null);
   el.textContent = m ? "(" + clock(m.savedAt) + ")" : t("noStates");
 }
@@ -499,14 +523,21 @@ $("menuload").addEventListener("click", loadManual);
 $("restart").addEventListener("click", restartGame);
 
 // ---------- Captura ----------
-function captureScreen() {
-  const src = frameCanvas;
+// Asks the emulator for the picture at the console's real size (240×160 on a GBA), then enlarges it by a whole
+// number without smoothing, so every game pixel stays a sharp square for the model to read.
+async function captureScreen() {
+  if (ejs.paused) ejs.play(); // the emulator only delivers a screenshot while it is running
+  const png = await Promise.race([ejs.gameManager.screenshot(), sleep(3000)]);
+  syncRun(); // back to paused if the menu is open
+  if (!png) throw new Error(t("captureFail"));
+  const shot = await createImageBitmap(new Blob([png], { type: "image/png" }));
+  const scale = Math.max(1, Math.round(720 / shot.width));
   const out = document.createElement("canvas");
-  out.width = 720; // 3x entero => píxeles nítidos para el OCR
-  out.height = 480;
+  out.width = shot.width * scale;
+  out.height = shot.height * scale;
   const ctx = out.getContext("2d");
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(src, 0, 0, out.width, out.height);
+  ctx.drawImage(shot, 0, 0, out.width, out.height);
   return out.toDataURL("image/png");
 }
 
@@ -818,12 +849,13 @@ $("pclear").addEventListener("click", () => {
 
 let busy = false;
 async function doTranslate() {
-  if (busy || !gba || !gba.hasRom()) return setStatus(t("needRom"), true);
+  if (busy) return;
+  if (!ejs) return setStatus(t("needRom"), true);
   busy = true;
   $("translate").disabled = true;
   setStatus(t("translating"));
   try {
-    const img = captureScreen(); // se captura al instante, el juego sigue corriendo
+    const img = await captureScreen(); // se captura al instante, el juego sigue corriendo
     const data = await translateImage(img, $("src").value, $("dst").value);
     addEntry(data, $("src").value, $("dst").value);
     speak(data);
@@ -855,7 +887,10 @@ function helpStep(text, { cmd, link, note } = {}) {
   if (note) li.append(el("small", "", note));
   return li;
 }
-function showHelp(kind, model) {
+let helpRetry = doTranslate; // what the "Try again" button does
+function showHelp(kind, model, retry = doTranslate) {
+  helpRetry = retry;
+  releaseKeys();
   model = model || DEFAULT_MODEL;
   const steps = $("helpsteps");
   steps.replaceChildren();
@@ -875,6 +910,10 @@ function showHelp(kind, model) {
       helpStep(t("stepStartOllama"), { cmd: "ollama serve", note: t("stepStartNote") }),
       helpStep(t("stepPull"), pull),
     );
+  } else if (kind === "emulator_missing") {
+    $("helptitle").textContent = t("helpEmuTitle");
+    $("helpintro").textContent = t("helpEmuIntro");
+    steps.append(helpStep(t("stepSetup"), { cmd: "node setup.js", note: t("stepSetupNote") }));
   } else {
     $("helptitle").textContent = t("helpModelTitle");
     $("helpintro").textContent = t("helpModelIntro");
@@ -886,7 +925,7 @@ function showHelp(kind, model) {
 }
 const closeHelp = () => { $("help").hidden = true; };
 $("helpclose").addEventListener("click", closeHelp);
-$("helpretry").addEventListener("click", () => { closeHelp(); doTranslate(); });
+$("helpretry").addEventListener("click", () => { closeHelp(); helpRetry(); });
 $("help").addEventListener("click", (e) => { if (e.target === $("help")) closeHelp(); });
 
 // Voz automática: lee con la síntesis de voz del navegador (ver speak()).
@@ -925,5 +964,3 @@ setStatus(t("ready"));
 renderEntry();
 renderVocab();
 applyPrefs();
-startEmulator();
-applyPrefs(); // otra vez: ahora gba existe y puede recibir volumen y velocidad
