@@ -14,11 +14,11 @@ const crypto = require("crypto");
 const VERSION = "4.2.3";
 const OUT = path.join(__dirname, "public", "ejs");
 
-// To add a console later, add its core here. The fingerprint comes from:
-//   npm view @emulatorjs/core-<name>@<version> dist.integrity      (the part after "sha512-")
+// EmulatorJS itself, plus one core for every console listed in public/consoles.js (add new consoles there).
+const CONSOLES = require("./public/consoles.js");
 const PACKAGES = [
   { name: "emulatorjs", sha512: "7z3qaA4LwyurhuGvdMUDF9xJpEbxC3SNy9+E9tSaOsRo8FCS2QXam/0k/lc9kqHWRFIlLKWahNjPAStyL0rFnw==" },
-  { name: "core-mgba", sha512: "daiHzZQKEr+P9fra7j5YoEAXiyYUEtBhFQ8EAV/SeCtrkvqtayU7GQ9LYgoSgzkKSwsbNSskApqGuA9EGARYPA==" }, // Game Boy Advance
+  ...Object.values(CONSOLES).map((c) => ({ name: "core-" + c.core, sha512: c.sha512, label: c.name })),
 ];
 
 // Where a file from a package goes inside public/ejs/ (null = not needed).
@@ -49,7 +49,7 @@ function untar(buf) {
 async function main() {
   for (const pkg of PACKAGES) {
     const url = `https://registry.npmjs.org/@emulatorjs/${pkg.name}/-/${pkg.name}-${VERSION}.tgz`;
-    process.stdout.write(`Downloading ${pkg.name} ${VERSION} ... `);
+    process.stdout.write(`Downloading ${pkg.name} ${VERSION}${pkg.label ? " (" + pkg.label + ")" : ""} ... `);
     const res = await fetch(url).catch(() => { throw new Error(`could not reach registry.npmjs.org. Check your internet connection and try again.`); });
     if (!res.ok) throw new Error(`the download failed (HTTP ${res.status}): ${url}`);
     const tgz = Buffer.from(await res.arrayBuffer());

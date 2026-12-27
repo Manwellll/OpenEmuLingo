@@ -31,6 +31,8 @@ main.below .screen-col, main.below aside { flex: none; width: 100%; }
 /* tira de teclas */
 .keybar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-top: 10px; padding: 8px 36px 8px 12px; background: var(--card); border-radius: 10px; font-size: 12px; color: var(--muted); position: relative; }
 .keybar[hidden] { display: none; }
+.keybar .keylist { display: contents; } /* its key groups line up with the rest of the bar */
+.row[hidden], .seg [hidden] { display: none; }
 .keybar span { display: inline-flex; align-items: center; gap: 4px; }
 .keybar .dot { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--bg); font-size: 11px; }
 .keybar .x { position: absolute; right: 8px; top: 4px; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; }

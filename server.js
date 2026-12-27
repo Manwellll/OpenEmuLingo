@@ -23,8 +23,10 @@ For every "dialogue" and "choice" region ALSO add these fields (never for "speak
 - "vocab": 2 to 4 useful words or phrases taken from the text, as [{"term":"<in the original language>","meaning":"<${target}>","reading":"<romanization if not Latin script, else \\"\\">","kind":"word|expression","partOfSpeech":"<noun, verb, adjective...>"}]. Prefer content words and set phrases over "the", "a", "is".`;
 }
 
-function buildPrompt(source, target, learn) {
-  return `You are reading a screenshot of a Game Boy Advance game (240x160 upscaled).
+const CONSOLE_NAMES = Object.values(require("./public/consoles.js")).map((c) => c.name);
+
+function buildPrompt(source, target, learn, game) {
+  return `You are reading an enlarged screenshot of a ${game} game.
 Find every piece of readable on-screen text that belongs to the game UI or story:
 - "speaker": the name label of whoever is talking
 - "dialogue": the main text box
@@ -151,7 +153,9 @@ async function handleTranslate(body) {
   const b64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
   const key = b64.length + ":" + b64.slice(-64) + sourceLanguage + targetLanguage + (learn ? ":learn" : "");
   if (byImage.has(key)) return byImage.get(key);
-  const prompt = buildPrompt(sourceLanguage, targetLanguage, learn);
+  // the console's name comes from the page; it only goes into the prompt if it is a name from the console list
+  const game = CONSOLE_NAMES.includes(body.console) ? body.console : "video";
+  const prompt = buildPrompt(sourceLanguage, targetLanguage, learn, game);
   const raw = PROVIDER === "gemini" ? await callGemini(b64, prompt) : await callOllama(b64, prompt);
   const out = normalize(raw);
   if (out.regions.length > 0) byImage.set(key, out); // un resultado vacío no se cachea: así se puede reintentar

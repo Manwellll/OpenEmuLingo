@@ -1,35 +1,41 @@
 # OpenEmuLingo
 
-OpenEmuLingo is a Free and Open Source alternative to Emulingo: a browser-based Game Boy Advance
-emulator that translates what's on screen with a **local** vision model, so you can play games in
-other languages and learn them while you do.
+OpenEmuLingo is a Free and Open Source alternative to Emulingo: a browser page that plays Game Boy
+Advance, Nintendo 64 and PlayStation (PS1) games and translates what's on screen with a **local** vision
+model, so you can play games in other languages and learn them while you do.
 
 Press **Space** and the current frame is sent to a vision model running on your own machine
 (Gemma 4 E4B through Ollama by default). You get the original text and its translation side by side.
 No accounts, no subscriptions, no cloud required.
 
 > **About this fork.** This is a modified copy of [darkxex/OpenEmuLingo](https://github.com/darkxex/OpenEmuLingo).
-> Changed on 2026-12-27: the built-in GBA-only emulator (gbajs) was replaced with
-> [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS), as the first step towards supporting more consoles.
-> It still plays Game Boy Advance games only. EmulatorJS is not stored in this repository: a one-time
-> `node setup.js` downloads it to your computer.
+> Changes, all made on 2026-12-27:
+> - the built-in GBA-only emulator (gbajs) was replaced with
+>   [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS), so that more consoles can be supported;
+> - a console menu was added, with Nintendo 64 and PlayStation (PS1) next to Game Boy Advance, an optional
+>   PS1 BIOS file that you supply, zipped games, and game controllers.
+>
+> EmulatorJS is not stored in this repository: `node setup.js` downloads it to your computer. No games and
+> no BIOS files are included or downloaded.
 
 ## Features
 
-- GBA emulation in the browser ([EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) with the mGBA core) with sound
+- Game Boy Advance, Nintendo 64 and PlayStation (PS1) games in the browser, with sound
+  ([EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) with the mGBA, Mupen64Plus-Next and PCSX-ReARMed cores)
+- Keyboard or game controller (Xbox, PlayStation and similar); the keys for the current console are shown under the game
 - Manual, on-demand screen translation; the original text can be read aloud
 - Translation history with a pager; delete one dialog or all of them with **Delete all**
 - Learning mode: click a word for its meaning, reading, example sentences and notes
 - Vocabulary list with export to Anki
-- Manual save states, `.sav` import/export, `Ctrl+S` / `Ctrl+L`
+- Manual save states, save file import/export, `Ctrl+S` / `Ctrl+L`
 - Game speed 1× or 2×, hold `Alt` for 2× turbo
 - Light/dark themes, adjustable text size, English and Spanish interface
 - A help dialog explains how to start Ollama, download the model or run the server when something can't be reached
-- Responsive layout for small screens (icon buttons) and on-screen touch controls (D-pad with diagonals, A/B, L/R, Start/Select, 2× turbo). They show up automatically on touch devices and can be toggled in the menu
+- Responsive layout for small screens (icon buttons) and on-screen touch controls for Game Boy Advance games (D-pad with diagonals, A/B, L/R, Start/Select, 2× turbo). They show up automatically on touch devices and can be toggled in the menu
 
 ## Screenshots
 
-Screenshots use [Skyland](https://github.com/evanbowman/skyland) by evanbowman, an open source
+The screenshots were made with the original project, before the changes listed above. They use [Skyland](https://github.com/evanbowman/skyland) by evanbowman, an open source
 (MPL-2.0) homebrew GBA game, translated from English to Spanish.
 
 **Translate the screen** (press `Space`): original text, word-by-word glosses, translation and a language note.
@@ -47,13 +53,13 @@ Screenshots use [Skyland](https://github.com/evanbowman/skyland) by evanbowman, 
 ## Requirements
 
 - [Node.js](https://nodejs.org) 18 or newer (no `npm install` needed, there are no dependencies)
-- An internet connection the first time, so `node setup.js` can download EmulatorJS (about 5 MB)
+- An internet connection the first time, so `node setup.js` can download EmulatorJS (about 15 MB)
 - [Ollama](https://ollama.com)
 - About 10 GB of free RAM/VRAM for the default model (`gemma4:e4b`)
 - A modern browser (Chrome, Edge or Firefox)
-- A GBA ROM (`.gba`) that you legally own. ROMs are **not** included. If you don't have one, try a free
-  homebrew game such as [Skyland](https://github.com/evanbowman/skyland) or browse
-  [gbadev-org/games](https://github.com/gbadev-org/games).
+- A game file that you legally own (see [Consoles and game files](#consoles-and-game-files)). Games are
+  **not** included. If you don't have one, try a free homebrew GBA game such as
+  [Skyland](https://github.com/evanbowman/skyland) or browse [gbadev-org/games](https://github.com/gbadev-org/games).
 
 ## 1. Install Ollama
 
@@ -111,9 +117,11 @@ cd OpenEmuLingo
 node setup.js
 ```
 
-This downloads EmulatorJS 4.2.3 and its Game Boy Advance core from the npm registry into `public/ejs/`,
-after checking each download against a known fingerprint. You only need to do it once. After that the
-emulator works offline and the page does not contact any other website.
+This downloads EmulatorJS 4.2.3 and one "core" (the part that emulates a console) for each console in the
+list from the npm registry into `public/ejs/`, after checking each download against a known fingerprint.
+After that the emulator works offline and the page does not contact any other website.
+
+Run it again after updating to a version that adds a console: each console needs its own files.
 
 ## 5. Run it
 
@@ -123,11 +131,40 @@ node server.js
 
 Open <http://localhost:3000>.
 
-1. Click **Load ROM** (or the empty screen) and pick your `.gba` file.
+1. Click **Load game** (or the empty screen) and pick your game file. The console is chosen from the file's
+   ending (`.gba`, `.z64`, `.chd` ...).
 2. Play. When text appears on screen, press **Space** (or the **Translate** button).
 3. The first translation is slower because Ollama has to load the model; the next ones are faster.
 
 To use another port: `PORT=8080 node server.js` (PowerShell: `$env:PORT=8080; node server.js`).
+
+## Consoles and game files
+
+| Console | Game files | Notes |
+| --- | --- | --- |
+| Game Boy Advance | `.gba` | |
+| Nintendo 64 | `.z64` `.n64` `.v64` | Needs a reasonably recent computer. Some games have glitches or run slowly in a browser. |
+| PlayStation (PS1) | `.chd` `.pbp` `.iso` `.img` `.bin` | One disc at a time. See the PS1 notes below. |
+
+- **Zipped games** (`.zip`) work for every console. A `.zip` does not say which console it is for, so choose
+  the console first: **Menu → Console**.
+- The same menu row is how you pick the console for any file whose ending is not in the table.
+- The list of consoles is the file `public/consoles.js`. The keyboard layout of each console is in there too.
+
+**PlayStation notes**
+
+- **BIOS (optional).** The BIOS is the console's own start-up program. Without one, a built-in substitute is
+  used: many games run with it, some do not. To use your own, copy the BIOS from your own console, then choose
+  **Menu → Console → PS1** and **PS1 BIOS → Choose file**. It must be a 512 KB file. It is kept in this
+  browser only and used from the next time a PS1 game starts; the status line then says "your BIOS".
+  BIOS files are **not** included and this project does not download them.
+- **`.bin` + `.cue` games**: load the `.bin` file, not the `.cue`. A disc that is split into several `.bin`
+  files (the extra ones are its music) needs all of them: put them and the `.cue` into one `.zip`, or convert
+  the disc to a single `.chd` file.
+- The whole disc is read into memory, so a 700 MB game needs about 2 GB of free RAM while it loads.
+- Games on more than one disc: each disc is loaded as its own game. Changing discs in the middle of a game is
+  not supported yet.
+- The controller is the original digital pad: the analog sticks do nothing in PS1 games for now.
 
 ## Alternative: host the page on GitHub Pages
 
@@ -168,6 +205,7 @@ The AI runs on your computer, so the phone talks to the server on your PC over y
    for example `192.168.1.20`.
 4. On the phone, open `http://192.168.1.20:3000`.
 5. Load a `.gba` ROM from the phone and play with the on-screen controls. Tap **Translate** to translate.
+   (The on-screen controls only cover Game Boy Advance games for now.)
 
 Notes:
 
@@ -178,33 +216,66 @@ Notes:
 
 ## Controls
 
-| Key | GBA button |
+The keys for the console you are playing are always shown under the game (Menu → **Keys** hides them).
+
+| Key | Game Boy Advance | Nintendo 64 | PlayStation |
+| --- | --- | --- | --- |
+| Arrow keys | D-pad | Stick (always a full tilt) | D-pad |
+| `Z` | A | A | ○ |
+| `X` | B | B | ✕ |
+| `A` | L | L | □ |
+| `S` | R | R | △ |
+| `C` | | Z | |
+| `Enter` | Start | Start | Start |
+| `Backspace` | Select | | Select |
+| `I` `K` `J` `L` | | C up / down / left / right | |
+| `T` `G` `F` `H` | | D-pad up / down / left / right | |
+| `Q` `W` | | | L1 / R1 |
+| `E` `R` | | | L2 / R2 |
+
+These work on every console:
+
+| Key | What it does |
 | --- | --- |
-| Arrow keys | D-pad |
-| `Z` | A |
-| `X` | B |
-| `A` | L |
-| `S` | R |
-| `Enter` | Start |
-| `Backspace` | Select |
 | `Alt` (hold) | 2× speed |
 | `Space` | Translate |
 | `Ctrl+S` / `Ctrl+L` | Save / load state |
 | `Esc` | Close menu or help dialog |
 
+**Game controller.** Plug in an Xbox, PlayStation or similar controller and press any button on it: it works
+at once, there is nothing to set up. Buttons are matched by where they sit on the controller:
+
+| Controller (PlayStation / Xbox names) | Game Boy Advance | Nintendo 64 | PlayStation |
+| --- | --- | --- | --- |
+| ✕ / A (bottom) | B | A | ✕ |
+| ○ / B (right) | A | | ○ |
+| □ / X (left) | | B | □ |
+| △ / Y (top) | | | △ |
+| L1, R1 | L, R | L, R | L1, R1 |
+| L2, R2 | | Z (on L2) | L2, R2 |
+| D-pad | D-pad | D-pad | D-pad |
+| Left stick | | Stick | |
+| Right stick | | C buttons | |
+| Options / Menu | Start | Start | Start |
+| Share / View | Select | | Select |
+
+To change a keyboard key, edit the `keys` list of that console in `public/consoles.js`. Changing the
+controller buttons from the page is not possible yet.
+
 ## Saves
 
-- **Save states** (`Ctrl+S` / `Ctrl+L`) are stored in your browser (IndexedDB), per ROM. Nothing is saved or
-  loaded automatically: a ROM always starts from the beginning until you press *Load*. Save states made
-  before the switch to EmulatorJS cannot be read by it.
-- **In-game saves** (when you save inside the game) are also kept in your browser, under the ROM's file
-  name, and are loaded automatically the next time you open that ROM. They are written to the browser every
-  2 seconds, so wait a moment after the game says it has saved before closing the tab. If you rename the
-  ROM file, download the save first and load it again afterwards.
-- **`.sav` files**: load one from the Menu → *Load .sav* (this resets the game, as on real
-  hardware) and download the current one with *Download .sav*.
-- Both kinds of save live in this browser only. Clearing the site's data removes them, so use
-  *Download .sav* for anything you want to keep.
+- **Save states** (`Ctrl+S` / `Ctrl+L`) are stored in your browser (IndexedDB), per game. Nothing is saved or
+  loaded automatically: a game always starts from the beginning until you press *Load*. Save states made
+  before the switch to EmulatorJS cannot be read by it. A Nintendo 64 save state is about 16 MB.
+- **In-game saves** (when you save inside the game; on PS1 this is the memory card) are also kept in your
+  browser, under the game's file name, and are loaded automatically the next time you open that game. They
+  are written to the browser every 2 seconds, so wait a moment after the game says it has saved before
+  closing the tab. If you rename the game file, download the save first and load it again afterwards.
+- **Save files**: load one from the Menu → *Load save* (this resets the game, as on real hardware) and
+  download the current one with *Download save*. The file is a `.sav` for Game Boy Advance, a `.mcr` memory
+  card for PS1, and a `.srm` for Nintendo 64 (the kind RetroArch uses; other N64 emulators use different files).
+- Saves, save states and the PS1 BIOS live in this browser only. Clearing the site's data removes them, so
+  use *Download save* for anything you want to keep.
 
 ## Configuration
 
@@ -234,7 +305,12 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 
 ## Troubleshooting
 
-- **"The emulator isn't installed yet"**: run `node setup.js` in the project folder, then press *Try again*.
+- **"The emulator files for ... are missing"**: run `node setup.js` in the project folder, then press *Try again*.
+  This also appears after an update that added a console, until you run `node setup.js` again.
+- **A PS1 game shows a black screen or stops early**: add your own BIOS (see the PlayStation notes above); the
+  built-in substitute does not run every game.
+- **The translation of a Nintendo 64 game reads a black picture**: N64 pictures are copied from what the page
+  shows, so the game has to be visible on the page when you press Translate.
 - **A "how to fix it" dialog appears when translating**: the app can't reach the translation server, Ollama, or the
   model. Follow the steps in the dialog (they repeat the installation steps above) and press *Try again*.
 - **"Could not connect to Ollama"**: Ollama isn't running. Start the app or run `ollama serve`.
@@ -255,6 +331,7 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 server.js        Static server + /api/translate and /api/word (Ollama or Gemini)
 setup.js         One-time download of EmulatorJS and the console cores into public/ejs/
 public/app.js    UI, translation client, learning mode, controls, saves and save states
+public/consoles.js   The list of consoles: emulator core, file endings, keyboard layout
 public/player.html   The small page that runs the game with EmulatorJS (shown in a frame inside index.html)
 public/ejs/      EmulatorJS and its cores, downloaded by setup.js (not part of this repository)
 public/index.html, style.css
@@ -267,8 +344,10 @@ docs/            Screenshots used in this README
 - OpenEmuLingo is released under the GPL-3.0 license (see `LICENSE`).
 - Original project: [OpenEmuLingo](https://github.com/darkxex/OpenEmuLingo) by darkxex, GPL-3.0.
 - Emulator: [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) (GPL-3.0), a browser front end for
-  [RetroArch](https://github.com/libretro/RetroArch) (GPL-3.0). Game Boy Advance core:
-  [mGBA](https://github.com/mgba-emu/mgba) by Jeffrey Pfau (MPL-2.0). These are downloaded by `setup.js`
-  and are not included in this repository.
+  [RetroArch](https://github.com/libretro/RetroArch) (GPL-3.0). Cores: [mGBA](https://github.com/mgba-emu/mgba)
+  by Jeffrey Pfau (MPL-2.0) for Game Boy Advance,
+  [Mupen64Plus-Next](https://github.com/libretro/mupen64plus-libretro-nx) (GPL-2.0) for Nintendo 64 and
+  [PCSX-ReARMed](https://github.com/libretro/pcsx_rearmed) (GPL-2.0) for PlayStation. These are downloaded by
+  `setup.js` and are not included in this repository.
 - Not affiliated with Emulingo. This is an independent project with its own code.
-- Please only play games you own.
+- Please only play games you own, and only use a BIOS copied from your own console.

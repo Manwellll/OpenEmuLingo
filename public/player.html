@@ -40,8 +40,17 @@
     },
   });
 
+  // Consoles whose picture is drawn by the graphics card (N64): normally the browser forgets such a picture as soon
+  // as it has shown it. Asking for it to be kept lets Translate copy it from the screen at any moment, paused or not.
+  if (boot.keepPicture) {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      return getContext.call(this, type, /^webgl/.test(type) ? { ...options, preserveDrawingBuffer: true } : options);
+    };
+  }
+
   window.EJS_player = "#game";
-  window.EJS_core = boot.core;             // which console, for example "gba"
+  window.EJS_core = boot.core;             // which emulator core to use, for example "mgba" (see consoles.js)
   window.EJS_gameUrl = new File([boot.file], boot.file.name); // the ROM file you picked; it stays in your browser
                                            // (re-wrapped because EmulatorJS only accepts a File made in its own page)
   window.EJS_pathtodata = "ejs/";          // the EmulatorJS files that setup.js downloaded
@@ -51,6 +60,13 @@
   window.EJS_disableAutoLang = false;      // (despite its name, false means: do not also guess from the system language)
   window.EJS_noAutoFocus = true;           // keys are read by the parent page, so this frame never needs the keyboard
   window.EJS_disableLocalStorage = true;   // settings are kept by the parent page, not by EmulatorJS
+  // Controllers: every button goes to the slot in the same position (PAD_LAYOUT in app.js). The keyboard half of
+  // each entry stays empty because keys are handled by the parent page.
+  const pad = {};
+  for (const slot in boot.pad) pad[slot] = { value: "", value2: boot.pad[slot] };
+  window.EJS_defaultControls = { 0: pad, 1: {}, 2: {}, 3: {} }; // player 1 only
+  // Your own BIOS file, if you added one: it is placed next to the game inside the emulator, where the core looks.
+  if (boot.bios) window.EJS_externalFiles = { ["/" + boot.bios.name]: new Blob([boot.bios.data]) };
   window.EJS_onGameStart = () => boot.onStart(window.EJS_emulator);
 </script>
 <script src="ejs/loader.js"></script>

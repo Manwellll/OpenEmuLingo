@@ -6,6 +6,7 @@
 //   5) mostrar cada región (speaker / dialogue / choice) en el panel
 //
 // Modified 2026-12-27: the emulator is now EmulatorJS (running in a frame, see player.html) instead of gbajs.
+// Modified 2026-12-27: more than one console (the list is in consoles.js), a console menu, PS1 BIOS, controllers.
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,15 +14,15 @@ const $ = (id) => document.getElementById(id);
 // {nombre} se sustituye por los parámetros de t(). Para añadir un idioma basta otra entrada aquí.
 const I18N = {
   en: {
-    hold2x: "hold = 2× speed", empty1: "Load a .gba ROM to start", empty2: "(click here)", hide: "Hide",
+    hold2x: "hold = 2× speed", empty1: "Load a game to start", empty2: "(click here)", hide: "Hide",
     saveTitle: "Save game state", loadTitle: "Load saved state", save: "Save", load: "Load",
     translate: "Translate", space: "Space", sound: "Sound", menu: "Menu", resume: "Resume",
     playing: "Playing", paused: "Paused", learn: "Learning mode", gloss: "Glosses", voice: "Auto voice",
     keys: "Keys", touchPad: "Touch controls", fullscreen: "Fullscreen", on: "On", off: "Off", speed: "Game speed", textSize: "Text size",
     normal: "Normal", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", panel: "Panel",
     beside: "Beside", below: "Below", uiLang: "Interface language", game: "Game", saveState: "Save state",
-    loadState: "Load state", startOver: "Start over", files: "Files", loadRom: "Load ROM", loadSav: "Load .sav",
-    downloadSav: "Download .sav", from: "From", to: "To", oldest: "Oldest", newest: "Newest", deleteAll: "🗑 Delete all", deleteAllTip: "Delete all saved dialogs", confirmDeleteAll: "Delete all {n} saved dialogs? This can't be undone.",
+    loadState: "Load state", startOver: "Start over", files: "Files", loadRom: "Load game", loadSav: "Load save",
+    downloadSav: "Download save", from: "From", to: "To", oldest: "Oldest", newest: "Newest", deleteAll: "🗑 Delete all", deleteAllTip: "Delete all saved dialogs", confirmDeleteAll: "Delete all {n} saved dialogs? This can't be undone.",
     helpServerTitle: "Can't reach the translation server", helpOllamaTitle: "Ollama isn't running", helpModelTitle: "Model not installed",
     helpServerIntro: "OpenEmuLingo translates with an AI model that runs on your computer, and the app can't reach it. Follow these steps:",
     helpOllamaIntro: "The translation server is running, but it can't connect to Ollama.",
@@ -36,8 +37,8 @@ const I18N = {
     "lang.French": "French", "lang.German": "German", "lang.Italian": "Italian", "lang.Portuguese": "Portuguese",
     "lang.Korean": "Korean", "lang.Chinese": "Chinese",
     badRom: "Invalid ROM", playingRom: "Playing · {name}",
-    needRomThenSave: "Load the ROM first, then the save", noSramYet: "This game has no save yet",
-    savLoaded: "Save loaded · {name}", needRom: "Load a ROM first", stateSaved: "State saved · {time}",
+    needRomThenSave: "Load the game first, then the save", noSramYet: "This game has no save yet",
+    savLoaded: "Save loaded · {name}", needRom: "Load a game first", stateSaved: "State saved · {time}",
     stateSaveFail: "Could not save the state: {err}", noState: "No saved state for this game yet",
     stateLoadFail: "The saved state could not be loaded", stateLoaded: "State loaded · saved at {time}",
     restarted: "Game restarted from scratch · {name}", noStates: "(no states)",
@@ -50,12 +51,18 @@ const I18N = {
     lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", clickListen: "Click to listen",
     saveVocab: "+ Save to vocabulary", saved: "✓ Saved", wordFail: "Could not get the information ({status})",
     wordTip: "Tap for meaning and examples", delTitle: "Delete this translation",
-    starting: "Starting · {name}", startFail: "{name} could not be started. Is it a Game Boy Advance ROM?", captureFail: "Could not capture the game screen. Try again.", noSavePath: "This game does not use a save file",
-    helpEmuTitle: "The emulator isn't installed yet", helpEmuIntro: "OpenEmuLingo plays games with EmulatorJS, which is downloaded once to your computer (about 5 MB).",
+    starting: "Starting · {name}", startFail: "{name} could not be started. Is it a {console} game?", captureFail: "Could not capture the game screen. Try again.", noSavePath: "This game does not use a save file",
+    helpEmuTitle: "The emulator files for {console} are missing", helpEmuIntro: "OpenEmuLingo plays games with EmulatorJS, which is downloaded once to your computer (about 15 MB). If you did this for an earlier version, do it again: each console needs its own files.",
     stepSetup: "Open a terminal in the project folder and run:", stepSetupNote: "It needs an internet connection this one time. Nothing else is installed.",
+    console: "Console", biosNone: "not added: a built-in substitute is used", biosAdd: "Choose file", biosRemove: "Remove",
+    biosBad: "That is not a {console} BIOS file: it has to be exactly {kb} KB.",
+    biosSaved: "BIOS kept in this browser. It is used from the next time a {console} game starts.", biosRemoved: "BIOS removed from this browser.",
+    biosOwn: "your BIOS", biosBuiltin: "built-in BIOS substitute",
+    biosAsGame: "That file looks like a {console} BIOS, not a game. Add it with “{console} BIOS” in the Menu.",
+    cueFile: "A .cue file is only the list of a disc's parts. Load the .bin file itself, or a .zip that holds both.",
   },
   es: {
-    hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
+    hold2x: "mantener = velocidad 2×", empty1: "Carga un juego para empezar", empty2: "(clic aquí)", hide: "Ocultar",
     saveTitle: "Guardar estado de la partida", loadTitle: "Cargar el estado guardado", save: "Guardar", load: "Cargar",
     translate: "Traducir", space: "Espacio", sound: "Sonido", menu: "Menú", resume: "Reanudar",
     playing: "Jugando", paused: "Pausado", learn: "Modo aprendizaje", gloss: "Glosas", voice: "Voz auto",
@@ -63,7 +70,7 @@ const I18N = {
     textSize: "Tamaño de texto", normal: "Normal", theme: "Tema", auto: "Auto", light: "Claro", dark: "Oscuro",
     panel: "Panel", beside: "Al lado", below: "Debajo", uiLang: "Idioma de la interfaz", game: "Partida",
     saveState: "Guardar estado", loadState: "Cargar estado", startOver: "Empezar de cero", files: "Archivos",
-    loadRom: "Cargar ROM", loadSav: "Cargar .sav", downloadSav: "Bajar .sav", from: "De", to: "A",
+    loadRom: "Cargar juego", loadSav: "Cargar save", downloadSav: "Bajar save", from: "De", to: "A",
     helpServerTitle: "No se puede conectar con el servidor de traducción", helpOllamaTitle: "Ollama no está activo", helpModelTitle: "Modelo no instalado",
     helpServerIntro: "OpenEmuLingo traduce con un modelo de IA que corre en tu computadora y la app no puede conectarse. Sigue estos pasos:",
     helpOllamaIntro: "El servidor de traducción está activo, pero no puede conectarse a Ollama.",
@@ -79,8 +86,8 @@ const I18N = {
     "lang.French": "Francés", "lang.German": "Alemán", "lang.Italian": "Italiano", "lang.Portuguese": "Portugués",
     "lang.Korean": "Coreano", "lang.Chinese": "Chino",
     badRom: "ROM inválida", playingRom: "Jugando · {name}",
-    needRomThenSave: "Carga primero la ROM y luego el save", noSramYet: "Este juego aún no tiene save",
-    savLoaded: "Save cargado · {name}", needRom: "Carga primero una ROM", stateSaved: "Estado guardado · {time}",
+    needRomThenSave: "Carga primero el juego y luego el save", noSramYet: "Este juego aún no tiene save",
+    savLoaded: "Save cargado · {name}", needRom: "Carga primero un juego", stateSaved: "Estado guardado · {time}",
     stateSaveFail: "No se pudo guardar el estado: {err}", noState: "Todavía no hay un estado guardado para este juego",
     stateLoadFail: "El estado guardado no se pudo cargar", stateLoaded: "Estado cargado · guardado a las {time}",
     restarted: "Juego reiniciado desde cero · {name}", noStates: "(sin estados)",
@@ -93,9 +100,15 @@ const I18N = {
     lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", clickListen: "Clic para escuchar",
     saveVocab: "+ Guardar en vocabulario", saved: "✓ Guardada", wordFail: "No se pudo obtener la información ({status})",
     wordTip: "Toca para ver significado y ejemplos", delTitle: "Borrar esta traducción",
-    starting: "Iniciando · {name}", startFail: "No se pudo iniciar {name}. ¿Es una ROM de Game Boy Advance?", captureFail: "No se pudo capturar la pantalla del juego. Inténtalo de nuevo.", noSavePath: "Este juego no usa archivo de guardado",
-    helpEmuTitle: "El emulador todavía no está instalado", helpEmuIntro: "OpenEmuLingo usa EmulatorJS para ejecutar los juegos; se descarga una sola vez a tu computadora (unos 5 MB).",
+    starting: "Iniciando · {name}", startFail: "No se pudo iniciar {name}. ¿Es un juego de {console}?", captureFail: "No se pudo capturar la pantalla del juego. Inténtalo de nuevo.", noSavePath: "Este juego no usa archivo de guardado",
+    helpEmuTitle: "Faltan los archivos del emulador para {console}", helpEmuIntro: "OpenEmuLingo usa EmulatorJS para ejecutar los juegos; se descarga una sola vez a tu computadora (unos 15 MB). Si ya lo hiciste con una versión anterior, repítelo: cada consola necesita sus archivos.",
     stepSetup: "Abre una terminal en la carpeta del proyecto y ejecuta:", stepSetupNote: "Solo esta vez necesita conexión a internet. No instala nada más.",
+    console: "Consola", biosNone: "sin añadir: se usa un sustituto incorporado", biosAdd: "Elegir archivo", biosRemove: "Quitar",
+    biosBad: "Ese archivo no es un BIOS de {console}: debe pesar exactamente {kb} KB.",
+    biosSaved: "BIOS guardado en este navegador. Se usará la próxima vez que inicies un juego de {console}.", biosRemoved: "BIOS quitado de este navegador.",
+    biosOwn: "tu BIOS", biosBuiltin: "sustituto de BIOS incorporado",
+    biosAsGame: "Ese archivo parece un BIOS de {console}, no un juego. Añádelo con «{console} BIOS» en el Menú.",
+    cueFile: "Un archivo .cue solo es la lista de partes del disco. Carga el archivo .bin, o un .zip que contenga los dos.",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -115,10 +128,16 @@ function applyI18n() {
 // ---------- Emulator (EmulatorJS, in a frame) ----------
 // The game runs in its own small page (player.html) shown inside the screen box. Because it is a separate page, a
 // game can be swapped by replacing that frame while this page, with the lesson panel, stays exactly as it is.
-const CORE = "gba"; // the only console for now
+//
+// CONSOLES (consoles.js) lists the consoles. prefs.console is the one chosen in the menu; "playing" is the one the
+// running game belongs to. They only differ if you change the menu while a game is running.
 let ejs = null;     // EmulatorJS's main object inside the frame; null until a game is running
 let frame = null;   // the <iframe> that holds player.html
 let romName = "";
+let playing = null; // the CONSOLES entry of the running game
+for (const id in CONSOLES) { // each console's keyboard layout as one lookup: key -> button slot
+  CONSOLES[id].keymap = Object.assign({}, ...CONSOLES[id].keys.map(([, keys]) => keys));
+}
 
 // Game speed uses EmulatorJS's fast-forward: normal is 1×, and the menu's 2× or holding Alt switch it on.
 let boost = false; // Alt held: 2× while it is down. It leaves prefs.speed alone, so letting go returns to what you had.
@@ -141,12 +160,13 @@ function unlockAudio() {
 ["pointerdown", "keydown", "touchstart"].forEach((ev) => window.addEventListener(ev, unlockAudio));
 
 // ---------- Preferencias + menú ----------
-const DEFAULTS = { ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: window.matchMedia("(pointer: coarse)").matches, speed: 1, text: 1, theme: "auto", panel: "beside" };
+const DEFAULTS = { ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: window.matchMedia("(pointer: coarse)").matches, speed: 1, text: 1, theme: "auto", panel: "beside", console: "gba" };
 let prefs = { ...DEFAULTS };
 let storedPrefs = {};
 try { storedPrefs = JSON.parse(localStorage.getItem("gbat-prefs") || "{}"); } catch {}
 Object.assign(prefs, storedPrefs);
 if (prefs.speed !== 1 && prefs.speed !== 2) prefs.speed = prefs.speed > 1 ? 2 : 1; // older versions also had ½× and 3×
+if (!CONSOLES[prefs.console]) prefs.console = "gba";
 // Migración: antes la voz automática venía desactivada y savePrefs() guardaba ese false. Se activa una sola vez
 // (marca voiceDefault en lo GUARDADO, no en DEFAULTS); si luego la apagas, queda apagada.
 if (storedPrefs.voiceDefault !== 2) prefs.voice = true;
@@ -154,14 +174,47 @@ prefs.voiceDefault = 2;
 const savePrefs = () => localStorage.setItem("gbat-prefs", JSON.stringify(prefs));
 const parseVal = (v) => { try { return JSON.parse(v); } catch { return v; } };
 
+// The console buttons in the menu are made from the list in consoles.js.
+for (const id in CONSOLES) {
+  const b = document.createElement("button");
+  b.dataset.val = id;
+  b.textContent = CONSOLES[id].short;
+  b.title = CONSOLES[id].name;
+  $("consoleseg").append(b);
+}
+// A .zip can hold a game of any console, so for a zipped game the console is the one chosen in the menu.
+$("rom").accept = Object.values(CONSOLES).flatMap((c) => c.files).concat("zip").map((ending) => "." + ending).join(",");
+
+// The line of keys under the game: for the game that is running, or else for the console chosen in the menu.
+const KEY_NAMES = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" };
+function renderKeys() {
+  $("keylist").replaceChildren(...(playing || CONSOLES[prefs.console]).keys.map(([label, keys]) => {
+    const group = document.createElement("span");
+    for (const code in keys) {
+      const key = document.createElement("kbd");
+      key.textContent = KEY_NAMES[code] || code.replace(/^Key/, "");
+      group.append(key);
+    }
+    if (label.length === 1) { // a single letter or symbol is drawn like the button itself
+      const dot = document.createElement("b");
+      dot.className = "dot";
+      dot.textContent = label;
+      group.append(dot);
+    } else group.append(" " + label);
+    return group;
+  }));
+}
+
 function applyPrefs() {
   const root = document.documentElement;
+  const cons = CONSOLES[prefs.console];
   if (prefs.theme === "auto") delete root.dataset.theme; else root.dataset.theme = prefs.theme;
   root.style.setProperty("--ts", prefs.text);
   document.querySelector("main").classList.toggle("below", prefs.panel === "below");
   $("keybar").hidden = !prefs.keys;
-  $("pad").hidden = !prefs.touch;
-  if (!prefs.touch) releasePad();
+  $("pad").hidden = !prefs.touch || !(playing || cons).touch; // the touch buttons only cover the GBA's buttons for now
+  if ($("pad").hidden) releasePad();
+  $("biosrow").hidden = !cons.bios;
   $("padturbo").classList.toggle("on", boost);
   $("soundbtn").textContent = prefs.sound ? "🔊" : "🔇";
   $("boost").hidden = !boost;
@@ -184,8 +237,10 @@ function applyPrefs() {
 function setPref(k, v) {
   prefs[k] = v;
   savePrefs();
+  if (k === "console") { renderKeys(); refreshBios(); }
   if (k === "ui") { // cambiar de idioma: repintar todo lo que tiene texto
     applyI18n();
+    refreshBios();
     renderEntry();
     renderVocab();
     syncRun();
@@ -207,7 +262,7 @@ $("soundbtn").addEventListener("click", () => setPref("sound", !prefs.sound));
 $("keyclose").addEventListener("click", () => setPref("keys", false));
 $("fs").addEventListener("click", () => {
   if (document.fullscreenElement) document.exitFullscreen();
-  else document.querySelector(".screen-wrap").requestFullscreen().catch(() => {});
+  else document.querySelector(".screen-wrap").requestFullscreen().then(closeMenu, () => {}); // the menu cannot be reached in fullscreen, so it closes and the game goes on
 });
 document.addEventListener("fullscreenchange", applyPrefs);
 
@@ -232,42 +287,55 @@ window.addEventListener("blur", () => setBoost(false));
 document.addEventListener("visibilitychange", () => { if (document.hidden) setBoost(false); });
 
 // ---------- Controls ----------
-// One list of buttons for the keyboard and the touch pad. The numbers are the button slots EmulatorJS uses for
-// every console (they come from RetroArch's standard gamepad).
-const BUTTON = { B: 0, SELECT: 2, START: 3, UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 8, L: 10, R: 11 };
-function press(name, down) {
-  if (ejs && name in BUTTON) ejs.gameManager.simulateInput(0, BUTTON[name], down ? 1 : 0);
+// The keyboard and the touch pad press "input slots": the numbers EmulatorJS uses for a controller's buttons (they
+// are listed at the top of consoles.js). Slots 16 and up are stick directions, which take a strength, not on/off.
+function press(slot, down) {
+  if (ejs) ejs.gameManager.simulateInput(0, slot, down ? (slot >= 16 ? 0x7fff : 1) : 0);
 }
+
+// A controller is read by EmulatorJS itself, inside the game frame. This is the layout it is given: every button
+// goes to the slot in the same position, so the bottom button of your controller is the bottom button of the
+// console's own controller. (EmulatorJS's stock layout goes by Nintendo's letters instead, which swaps the
+// PlayStation buttons around.) The names on the right are EmulatorJS's names for a standard controller's buttons.
+const PAD_LAYOUT = {
+  0: "BUTTON_1", 8: "BUTTON_2", 1: "BUTTON_3", 9: "BUTTON_4", // face buttons: bottom, right, left, top
+  2: "SELECT", 3: "START", 4: "DPAD_UP", 5: "DPAD_DOWN", 6: "DPAD_LEFT", 7: "DPAD_RIGHT",
+  10: "LEFT_TOP_SHOULDER", 11: "RIGHT_TOP_SHOULDER", 12: "LEFT_BOTTOM_SHOULDER", 13: "RIGHT_BOTTOM_SHOULDER",
+  14: "LEFT_STICK", 15: "RIGHT_STICK",
+  16: "LEFT_STICK_X:+1", 17: "LEFT_STICK_X:-1", 18: "LEFT_STICK_Y:+1", 19: "LEFT_STICK_Y:-1",
+  20: "RIGHT_STICK_X:+1", 21: "RIGHT_STICK_X:-1", 22: "RIGHT_STICK_Y:+1", 23: "RIGHT_STICK_Y:-1",
+};
 
 // Keyboard. The game frame never has the keyboard focus: keys are read here and passed on, so the game responds
 // no matter where you last clicked. e.code is the key's position on the keyboard, so it works with any layout.
-const KEYMAP = { KeyZ: "A", KeyX: "B", KeyA: "L", KeyS: "R", Enter: "START", Backspace: "SELECT", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT" };
-const keysHeld = new Set(); // buttons held through the keyboard right now
-function releaseKeys() { keysHeld.forEach((name) => press(name, false)); keysHeld.clear(); }
+// Which key is which button comes from the running game's console (the "keys" lists in consoles.js).
+const keysHeld = new Map(); // keys held right now -> the slot each one is pressing
+function releaseKeys() { keysHeld.forEach((slot) => press(slot, false)); keysHeld.clear(); }
 window.addEventListener("keydown", (e) => {
-  const name = KEYMAP[e.code];
-  if (!name || !ejs || menuOpen || !$("help").hidden || e.ctrlKey || e.metaKey) return; // Ctrl+S / Ctrl+L are shortcuts, not buttons
+  const slot = playing ? playing.keymap[e.code] : undefined;
+  if (slot === undefined || !ejs || menuOpen || !$("help").hidden || e.ctrlKey || e.metaKey) return; // Ctrl+S / Ctrl+L are shortcuts, not buttons
   e.preventDefault(); // keeps Backspace, Enter and the arrows from also scrolling the page or pressing a focused button
   if (e.repeat) return;
-  keysHeld.add(name);
-  press(name, true);
+  keysHeld.set(e.code, slot);
+  press(slot, true);
 });
 window.addEventListener("keyup", (e) => {
-  const name = KEYMAP[e.code];
-  if (!name || !keysHeld.delete(name)) return;
+  if (!keysHeld.has(e.code)) return;
   e.preventDefault();
-  press(name, false);
+  press(keysHeld.get(e.code), false);
+  keysHeld.delete(e.code);
 });
 // if the window loses focus while a key is down, its "key up" never arrives: let go of everything here
 window.addEventListener("blur", releaseKeys);
 document.addEventListener("visibilitychange", () => { if (document.hidden) releaseKeys(); });
 
 // ---------- Controles táctiles ----------
-// Pulsan los mismos botones que el teclado.
+// Pulsan los mismos botones que el teclado. (The touch pad has the GBA's buttons; these are their slots.)
+const TOUCH = { A: 8, B: 0, L: 10, R: 11, SELECT: 2, START: 3, UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7 };
 const padHeld = new Set(); // teclas que mantiene el dedo ahora mismo
 function padKey(name, down) {
-  if (!(name in BUTTON)) return;
-  press(name, down);
+  if (!(name in TOUCH)) return;
+  press(TOUCH[name], down);
   if (down) padHeld.add(name); else padHeld.delete(name);
 }
 function releasePad() { [...padHeld].forEach((k) => padKey(k, false)); document.querySelectorAll(".pbtn.down").forEach((b) => b.classList.remove("down")); }
@@ -334,6 +402,7 @@ function openMenu() {
   $("menutitle").textContent = romName || "OpenEmuLingo";
   syncRun();
   refreshStateInfo();
+  refreshBios();
 }
 function closeMenu() {
   menuOpen = false;
@@ -350,34 +419,55 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen) closeMenu(); });
 
 // ---------- Loading a game ----------
+// Which console a file is for: its ending decides when only one console uses it (.gba, .z64, .chd ...). An ending
+// that no console or more than one console uses (.zip) leaves the choice to the console menu.
+function consoleFor(file) {
+  const ending = file.name.split(".").pop().toLowerCase();
+  const users = Object.keys(CONSOLES).filter((id) => CONSOLES[id].files.includes(ending));
+  return users.length === 1 ? users[0] : prefs.console;
+}
+
 // Checks that setup.js has been run, then puts a fresh player.html frame in the screen box. player.html reads what
 // to run from OEL_BOOT and calls onStart once the game is on screen.
 async function bootGame(file) {
-  const present = await Promise.all(["ejs/loader.js", "ejs/cores/reports/mgba.json"]
+  const id = consoleFor(file);
+  if (id !== prefs.console) setPref("console", id); // the menu follows the game
+  const cons = CONSOLES[id];
+  if (/\.cue$/i.test(file.name)) return setStatus(t("cueFile"), true);
+  if (cons.bios && file.size === cons.bios.bytes) return setStatus(t("biosAsGame", { console: cons.short }), true);
+  const present = await Promise.all(["ejs/loader.js", "ejs/cores/reports/" + cons.core + ".json"]
     .map((url) => fetch(url, { method: "HEAD" }).then((r) => r.ok, () => false)));
-  if (present.includes(false)) return showHelp("emulator_missing", null, () => bootGame(file));
+  if (present.includes(false)) return showHelp("emulator_missing", cons.name, () => bootGame(file));
+  const bios = cons.bios ? await idb("readonly", (st) => st.get("bios:" + id)).catch(() => null) : null;
   await flushSaves(); // let the game that is running store its in-game save before its frame goes away
   if (frame) frame.remove();
   ejs = null;
+  playing = null;
+  renderKeys();
   fastOn = false;
   keysHeld.clear();
   padHeld.clear();
   romName = file.name;
-  romId = fingerprint(await file.arrayBuffer());
+  romId = await fingerprint(file);
   $("empty").style.display = "none";
   setStatus(t("starting", { name: romName }));
   const mine = (frame = document.createElement("iframe"));
   frame.title = romName;
   frame.tabIndex = -1;
   window.OEL_BOOT = {
-    core: CORE,
+    core: cons.core,
     file,
+    bios: bios && { name: cons.bios.as, data: bios.data },
+    pad: PAD_LAYOUT,
+    keepPicture: !!cons.screen, // see captureScreen()
     volume: prefs.sound ? 1 : 0,
     language: prefs.ui === "es" ? "es-ES" : "en-US",
     onStart(emulator) {
       if (frame !== mine) return; // another game was loaded in the meantime
       ejs = emulator;
-      setStatus(t("playingRom", { name: romName }));
+      playing = cons;
+      renderKeys();
+      setStatus(t("playingRom", { name: romName }) + (cons.bios ? " · " + t(bios ? "biosOwn" : "biosBuiltin") : ""));
       applyPrefs(); // volume and speed
       closeMenu(); // closes the menu if it was open and starts the game through syncRun()
     },
@@ -388,7 +478,7 @@ async function bootGame(file) {
   const watch = setInterval(() => {
     if (frame !== mine || ejs) return clearInterval(watch);
     const emulator = mine.contentWindow && mine.contentWindow.EJS_emulator;
-    if (emulator && emulator.failedToStart) { clearInterval(watch); setStatus(t("startFail", { name: romName }), true); }
+    if (emulator && emulator.failedToStart) { clearInterval(watch); setStatus(t("startFail", { name: romName, console: cons.name }), true); }
   }, 500);
 }
 $("rom").addEventListener("change", (e) => {
@@ -439,7 +529,7 @@ $("dlsave").addEventListener("click", () => {
   if (!data) return setStatus(t("noSramYet"), true);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([data]));
-  a.download = romName.replace(/\.[^.]+$/, "") + ".sav";
+  a.download = romName.replace(/\.[^.]+$/, "") + "." + playing.save;
   a.click();
 });
 
@@ -447,11 +537,13 @@ $("dlsave").addEventListener("click", () => {
 // Se guardan en IndexedDB (aguanta cientos de KB por estado, localStorage no).
 // Solo la ranura "manual" (botón Save / Ctrl+S): nada se guarda ni se carga solo.
 let romId = "";
-function fingerprint(buf) { // identifica la ROM: tamaño + muestreo de bytes (distingue parches y versiones)
-  const v = new Uint8Array(buf);
-  let h = 2166136261 ^ v.length;
+// identifica el juego: tamaño + muestreo de bytes (distingue parches y versiones)
+// Cartridge games are read whole. A disc can be hundreds of MB, so only its first 64 MB are looked at.
+async function fingerprint(file) {
+  const v = new Uint8Array(await file.slice(0, 64 * 1024 * 1024).arrayBuffer());
+  let h = 2166136261 ^ file.size;
   for (let i = 0; i < v.length; i += 4093) h = Math.imul(h ^ v[i], 16777619) >>> 0;
-  return v.length.toString(36) + "-" + h.toString(36);
+  return file.size.toString(36) + "-" + h.toString(36);
 }
 const stateDB = new Promise((res, rej) => {
   const r = indexedDB.open("gba-translator", 1);
@@ -522,21 +614,78 @@ $("menusave").addEventListener("click", async () => { await saveManual(); refres
 $("menuload").addEventListener("click", loadManual);
 $("restart").addEventListener("click", restartGame);
 
+// ---------- BIOS file (PlayStation) ----------
+// A BIOS is the console's own start-up program. You supply the file, copied from your own console. It is kept in
+// this browser only (in the same storage as the save states) and handed to the emulator each time a game of that
+// console starts. Without one, the emulator uses a built-in substitute that runs many games but not all.
+async function refreshBios() {
+  const cons = CONSOLES[prefs.console];
+  if (!cons.bios) return;
+  const kept = await idb("readonly", (st) => st.get("bios:" + prefs.console)).catch(() => null);
+  $("biosname").textContent = cons.short + " BIOS";
+  $("biosinfo").textContent = "(" + (kept ? kept.name : t("biosNone")) + ")";
+  $("biosdel").hidden = !kept;
+}
+$("biosfile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  const cons = CONSOLES[prefs.console];
+  if (!file || !cons.bios) return;
+  if (file.size !== cons.bios.bytes) return setStatus(t("biosBad", { console: cons.name, kb: cons.bios.bytes / 1024 }), true);
+  const kept = { name: file.name, data: await file.arrayBuffer() };
+  await idb("readwrite", (st) => st.put(kept, "bios:" + prefs.console));
+  setStatus(t("biosSaved", { console: cons.name }));
+  refreshBios();
+});
+$("biosdel").addEventListener("click", async () => {
+  await idb("readwrite", (st) => st.delete("bios:" + prefs.console));
+  setStatus(t("biosRemoved"));
+  refreshBios();
+});
+
 // ---------- Captura ----------
-// Asks the emulator for the picture at the console's real size (240×160 on a GBA), then enlarges it by a whole
-// number without smoothing, so every game pixel stays a sharp square for the model to read.
+// Asks the emulator for a picture of the game and gets it ready for the model to read.
+//   GBA and PS1 give the console's own small picture (240×160 on a GBA). It is enlarged by a whole number without
+//   smoothing, so every game pixel stays a sharp square.
+//   PS1 games sometimes use pictures whose pixels are not square (512×240 still fills a 4:3 TV). Those are
+//   brought to the shape the console shows, so letters are not stretched.
+//   N64 pictures are drawn by the graphics card, and the emulator's own screenshot comes back black for those.
+//   So the picture is copied from the screen, as large as it is shown there (player.html asks the browser to
+//   keep it). The black bars beside it are cut off, and a very large picture is shrunk to 1024 wide.
 async function captureScreen() {
-  if (ejs.paused) ejs.play(); // the emulator only delivers a screenshot while it is running
-  const png = await Promise.race([ejs.gameManager.screenshot(), sleep(3000)]);
-  syncRun(); // back to paused if the menu is open
-  if (!png) throw new Error(t("captureFail"));
-  const shot = await createImageBitmap(new Blob([png], { type: "image/png" }));
-  const scale = Math.max(1, Math.round(720 / shot.width));
+  let shot;
+  let shape = ejs.gameManager.getVideoDimensions("aspect"); // width ÷ height of the picture on a TV
+  if (playing.screen) {
+    const canvas = ejs.canvas; // what the emulator draws on, inside the game frame
+    shape = shape || 4 / 3;
+    const w = Math.min(canvas.width, Math.round(canvas.height * shape));
+    const h = Math.min(canvas.height, Math.round(canvas.width / shape));
+    shot = await createImageBitmap(canvas, Math.round((canvas.width - w) / 2), Math.round((canvas.height - h) / 2), w, h);
+  } else {
+    if (ejs.paused) ejs.play(); // the emulator only delivers a screenshot while it is running
+    const png = await Promise.race([ejs.gameManager.screenshot(), sleep(3000)]);
+    syncRun(); // back to paused if the menu is open
+    if (!png) throw new Error(t("captureFail"));
+    shot = await createImageBitmap(new Blob([png], { type: "image/png" }));
+    shape = shape || shot.width / shot.height;
+  }
+  const squarePixels = Math.abs(shot.width / shot.height / shape - 1) < 0.03;
   const out = document.createElement("canvas");
-  out.width = shot.width * scale;
-  out.height = shot.height * scale;
+  if (squarePixels) {
+    const scale = Math.max(1, Math.round(720 / shot.width));
+    out.width = shot.width * scale;
+    out.height = shot.height * scale;
+  } else {
+    out.height = shot.height * Math.max(1, Math.round(480 / shot.height));
+    out.width = Math.round(out.height * shape);
+  }
+  if (out.width > 1024) {
+    out.height = Math.round(out.height * 1024 / out.width);
+    out.width = 1024;
+  }
   const ctx = out.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = out.width % shot.width !== 0 || out.height % shot.height !== 0; // only when not a whole multiple
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(shot, 0, 0, out.width, out.height);
   return out.toDataURL("image/png");
 }
@@ -569,7 +718,7 @@ function post(imageBase64, requestId, src, dst) {
   return fetch(API + "/api/translate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ imageBase64, requestId, sourceLanguage: src, targetLanguage: dst, learn: prefs.learn }),
+    body: JSON.stringify({ imageBase64, requestId, sourceLanguage: src, targetLanguage: dst, learn: prefs.learn, console: playing ? playing.name : "" }),
   });
 }
 
@@ -888,7 +1037,7 @@ function helpStep(text, { cmd, link, note } = {}) {
   return li;
 }
 let helpRetry = doTranslate; // what the "Try again" button does
-function showHelp(kind, model, retry = doTranslate) {
+function showHelp(kind, model, retry = doTranslate) { // for "emulator_missing", model is the console's name instead
   helpRetry = retry;
   releaseKeys();
   model = model || DEFAULT_MODEL;
@@ -911,7 +1060,7 @@ function showHelp(kind, model, retry = doTranslate) {
       helpStep(t("stepPull"), pull),
     );
   } else if (kind === "emulator_missing") {
-    $("helptitle").textContent = t("helpEmuTitle");
+    $("helptitle").textContent = t("helpEmuTitle", { console: model });
     $("helpintro").textContent = t("helpEmuIntro");
     steps.append(helpStep(t("stepSetup"), { cmd: "node setup.js", note: t("stepSetupNote") }));
   } else {
@@ -963,4 +1112,6 @@ for (const k of ["src", "dst"]) if ([...$(k).options].some((o) => o.value === pr
 setStatus(t("ready"));
 renderEntry();
 renderVocab();
+renderKeys();
+refreshBios();
 applyPrefs();
