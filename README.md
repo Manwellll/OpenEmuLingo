@@ -146,9 +146,8 @@ To use another port: `PORT=8080 node server.js` (PowerShell: `$env:PORT=8080; no
 | Nintendo 64 | `.z64` `.n64` `.v64` | Needs a reasonably recent computer. Some games have glitches or run slowly in a browser. |
 | PlayStation (PS1) | `.chd` `.pbp` `.iso` `.img` `.bin` | One disc at a time. See the PS1 notes below. |
 
-- **Zipped games** (`.zip`) work for every console. A `.zip` does not say which console it is for, so choose
-  the console first: **Menu → Console**.
-- The same menu row is how you pick the console for any file whose ending is not in the table.
+- **Zipped games** (`.zip`) work for every console: the console is found from the file inside the zip.
+- For a file whose ending is not in the table, choose the console yourself first: **Menu → Console**.
 - The list of consoles is the file `public/consoles.js`. The keyboard layout of each console is in there too.
 
 **PlayStation notes**

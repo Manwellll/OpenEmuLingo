@@ -182,7 +182,7 @@ for (const id in CONSOLES) {
   b.title = CONSOLES[id].name;
   $("consoleseg").append(b);
 }
-// A .zip can hold a game of any console, so for a zipped game the console is the one chosen in the menu.
+// A zipped game is fine too: consoleFor() looks inside the .zip to see which console it is for.
 $("rom").accept = Object.values(CONSOLES).flatMap((c) => c.files).concat("zip").map((ending) => "." + ending).join(",");
 
 // The line of keys under the game: for the game that is running, or else for the console chosen in the menu.
@@ -419,18 +419,38 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen) closeMenu(); });
 
 // ---------- Loading a game ----------
-// Which console a file is for: its ending decides when only one console uses it (.gba, .z64, .chd ...). An ending
-// that no console or more than one console uses (.zip) leaves the choice to the console menu.
-function consoleFor(file) {
-  const ending = file.name.split(".").pop().toLowerCase();
-  const users = Object.keys(CONSOLES).filter((id) => CONSOLES[id].files.includes(ending));
+// Which console a file is for: its ending decides when only one console uses it (.gba, .z64, .chd ...). For a .zip
+// it is the endings of the files inside. If that does not settle it, the console chosen in the menu is used.
+async function consoleFor(file) {
+  const names = /\.zip$/i.test(file.name) ? await zipNames(file).catch(() => []) : [file.name];
+  const endings = names.map((name) => name.split(".").pop().toLowerCase());
+  const users = Object.keys(CONSOLES).filter((id) => endings.some((ending) => CONSOLES[id].files.includes(ending)));
   return users.length === 1 ? users[0] : prefs.console;
+}
+
+// The names of the files inside a .zip. A zip ends with a list of what it holds; only that list is read, nothing
+// is unpacked here (the emulator does that).
+async function zipNames(file) {
+  const tail = new DataView(await file.slice(Math.max(0, file.size - 66000)).arrayBuffer());
+  let end = tail.byteLength - 22;
+  while (end >= 0 && tail.getUint32(end, true) !== 0x06054b50) end--; // the mark that starts the "end of list" record
+  if (end < 0) return [];
+  const count = tail.getUint16(end + 10, true);
+  const start = tail.getUint32(end + 16, true);
+  const list = new DataView(await file.slice(start, start + tail.getUint32(end + 12, true)).arrayBuffer());
+  const names = [];
+  for (let at = 0; names.length < count && at + 46 <= list.byteLength && list.getUint32(at, true) === 0x02014b50;) {
+    const nameLength = list.getUint16(at + 28, true);
+    names.push(new TextDecoder().decode(new Uint8Array(list.buffer, at + 46, nameLength)));
+    at += 46 + nameLength + list.getUint16(at + 30, true) + list.getUint16(at + 32, true); // on to the next entry
+  }
+  return names;
 }
 
 // Checks that setup.js has been run, then puts a fresh player.html frame in the screen box. player.html reads what
 // to run from OEL_BOOT and calls onStart once the game is on screen.
 async function bootGame(file) {
-  const id = consoleFor(file);
+  const id = await consoleFor(file);
   if (id !== prefs.console) setPref("console", id); // the menu follows the game
   const cons = CONSOLES[id];
   if (/\.cue$/i.test(file.name)) return setStatus(t("cueFile"), true);
