@@ -143,7 +143,7 @@ To use another port: `PORT=8080 node server.js` (PowerShell: `$env:PORT=8080; no
 | Console | Game files | Notes |
 | --- | --- | --- |
 | Game Boy Advance | `.gba` | |
-| Nintendo 64 | `.z64` `.n64` `.v64` | Needs a reasonably recent computer. Some games have glitches or run slowly in a browser. |
+| Nintendo 64 | `.z64` `.n64` `.v64` | Needs a reasonably recent computer. Some games have glitches or run slowly in a browser: see [Troubleshooting](#troubleshooting). |
 | PlayStation (PS1) | `.chd` `.pbp` `.iso` `.img` `.bin` | One disc at a time. See the PS1 notes below. |
 
 - **Zipped games** (`.zip`) work for every console: the console is found from the file inside the zip.
@@ -306,6 +306,17 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 
 - **"The emulator files for ... are missing"**: run `node setup.js` in the project folder, then press *Try again*.
   This also appears after an update that added a console, until you run `node setup.js` again.
+- **A game runs slowly or stutters (mostly Nintendo 64)**: play for a few seconds, open the **Menu** and read
+  **Speed check**. It shows how many frames per second the game really makes (60 is full speed, 50 for European
+  games) and which graphics chip the browser draws with.
+  - If it says that no graphics card is in use, switch on graphics acceleration in the browser (Chrome and Edge:
+    Settings → System → "Use graphics acceleration when available") and restart the browser.
+  - If the number is too low, switch on **N64 speed boost** in the Menu and load the game again. The emulated
+    console then does a third less work per picture and skips two copying steps. The price: a few games lose a
+    screen effect, and a game that pushes the console hard can get choppier. The settings it uses are the
+    `faster` list of the console in `public/consoles.js`.
+  - A browser cannot use the fastest emulation technique that emulator programs use, so a demanding N64 game
+    may stay below full speed even on a fast computer.
 - **A PS1 game shows a black screen or stops early**: add your own BIOS (see the PlayStation notes above); the
   built-in substitute does not run every game.
 - **The translation of a Nintendo 64 game reads a black picture**: N64 pictures are copied from what the page

@@ -60,6 +60,11 @@ const I18N = {
     biosOwn: "your BIOS", biosBuiltin: "built-in BIOS substitute",
     biosAsGame: "That file looks like a {console} BIOS, not a game. Add it with “{console} BIOS” in the Menu.",
     cueFile: "A .cue file is only the list of a disc's parts. Load the .bin file itself, or a .zip that holds both.",
+    perf: "Speed check", perfNone: "play for a few seconds, then look here", perfFps: "{n} frames per second",
+    perfFull: "full speed", perfSlow: "too slow: full speed is 60, or 50 for European games",
+    perfGraphics: "graphics: {name}", perfSoftware: "no graphics card in use, so 3D games will be slow",
+    fastTag: "speed boost", fast: "{console} speed boost", fastNote: "(less exact; used the next time a game is loaded)",
+    fastOn: "{console} speed boost is on. Load the game again to use it.", fastOff: "{console} speed boost is off. Load the game again to go back to normal.",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga un juego para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -109,6 +114,11 @@ const I18N = {
     biosOwn: "tu BIOS", biosBuiltin: "sustituto de BIOS incorporado",
     biosAsGame: "Ese archivo parece un BIOS de {console}, no un juego. Añádelo con «{console} BIOS» en el Menú.",
     cueFile: "Un archivo .cue solo es la lista de partes del disco. Carga el archivo .bin, o un .zip que contenga los dos.",
+    perf: "Prueba de velocidad", perfNone: "juega unos segundos y mira aquí", perfFps: "{n} imágenes por segundo",
+    perfFull: "velocidad completa", perfSlow: "demasiado lento: la velocidad completa es 60, o 50 en juegos europeos",
+    perfGraphics: "gráficos: {name}", perfSoftware: "no se está usando la tarjeta gráfica, así que los juegos 3D irán lentos",
+    fastTag: "acelerado", fast: "Acelerar {console}", fastNote: "(menos exacto; se usa la próxima vez que cargues un juego)",
+    fastOn: "Acelerar {console} está activado. Vuelve a cargar el juego para usarlo.", fastOff: "Acelerar {console} está desactivado. Vuelve a cargar el juego para volver a lo normal.",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -150,6 +160,47 @@ function applySpeed() {
   ejs.gameManager.toggleFastForward(fast ? 1 : 0);
 }
 
+// Speed check: how fast the game is really running. The emulator counts the pictures (frames) it has made; once a
+// second this looks at how far the count has moved. Full speed is 60 a second (50 for European games). Only normal
+// speed is measured, not 2×. The menu shows the result, next to the graphics chip the browser draws with.
+let fps = 0; // frames per second, smoothed over the last few seconds; 0 = not measured yet
+let fpsFrom = null; // the previous look: { frames, time }
+setInterval(() => {
+  if (!ejs || ejs.paused || document.hidden || fastOn) return void (fpsFrom = null);
+  const now = { frames: ejs.gameManager.getFrameNum(), time: performance.now() };
+  if (fpsFrom && now.frames >= fpsFrom.frames) {
+    const rate = (now.frames - fpsFrom.frames) / ((now.time - fpsFrom.time) / 1000);
+    fps = fps ? fps * 0.6 + rate * 0.4 : rate;
+  }
+  fpsFrom = now;
+}, 1000);
+
+let graphics; // name of the graphics chip, asked once
+function graphicsName() {
+  if (graphics !== undefined) return graphics;
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    graphics = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
+      .replace(/^ANGLE \((?:[^,]*, )?/, "") // browsers wrap the name: "ANGLE (NVIDIA, NVIDIA GeForce ... Direct3D11 ..., D3D11)"
+      .replace(/ \(0x[0-9a-f]{4,}\).*$| Direct3D.*$|, or similar$|\)$/i, "");
+    const lose = gl.getExtension("WEBGL_lose_context");
+    if (lose) lose.loseContext(); // this little test picture is not needed any more
+  } catch { graphics = ""; }
+  return graphics;
+}
+function refreshPerf() {
+  const parts = [];
+  if (!fps) parts.push(t("perfNone"));
+  else {
+    const fullSpeed = fps >= 58.5 || (fps >= 49 && fps <= 51);
+    parts.push(t("perfFps", { n: Math.round(fps) }) + " (" + t(fullSpeed ? "perfFull" : "perfSlow") + ")");
+  }
+  const name = graphicsName();
+  if (name) parts.push(/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) ? t("perfSoftware") : t("perfGraphics", { name }));
+  $("perfinfo").textContent = parts.join(" · ");
+}
+
 // Browsers keep sound "suspended" until you click or press a key in the page that plays it. Our clicks and key
 // presses happen in this page, not inside the frame, so the frame's sound is woken up from here.
 function unlockAudio() {
@@ -160,7 +211,7 @@ function unlockAudio() {
 ["pointerdown", "keydown", "touchstart"].forEach((ev) => window.addEventListener(ev, unlockAudio));
 
 // ---------- Preferencias + menú ----------
-const DEFAULTS = { ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: window.matchMedia("(pointer: coarse)").matches, speed: 1, text: 1, theme: "auto", panel: "beside", console: "gba" };
+const DEFAULTS = { ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: window.matchMedia("(pointer: coarse)").matches, speed: 1, text: 1, theme: "auto", panel: "beside", console: "gba", fast: false };
 let prefs = { ...DEFAULTS };
 let storedPrefs = {};
 try { storedPrefs = JSON.parse(localStorage.getItem("gbat-prefs") || "{}"); } catch {}
@@ -215,6 +266,8 @@ function applyPrefs() {
   $("pad").hidden = !prefs.touch || !(playing || cons).touch; // the touch buttons only cover the GBA's buttons for now
   if ($("pad").hidden) releasePad();
   $("biosrow").hidden = !cons.bios;
+  $("fastrow").hidden = !cons.faster;
+  $("fastname").textContent = t("fast", { console: cons.short });
   $("padturbo").classList.toggle("on", boost);
   $("soundbtn").textContent = prefs.sound ? "🔊" : "🔇";
   $("boost").hidden = !boost;
@@ -238,9 +291,11 @@ function setPref(k, v) {
   prefs[k] = v;
   savePrefs();
   if (k === "console") { renderKeys(); refreshBios(); }
+  if (k === "fast" && playing && playing.faster) setStatus(t(v ? "fastOn" : "fastOff", { console: playing.short }));
   if (k === "ui") { // cambiar de idioma: repintar todo lo que tiene texto
     applyI18n();
     refreshBios();
+    refreshPerf();
     renderEntry();
     renderVocab();
     syncRun();
@@ -403,6 +458,7 @@ function openMenu() {
   syncRun();
   refreshStateInfo();
   refreshBios();
+  refreshPerf();
 }
 function closeMenu() {
   menuOpen = false;
@@ -464,6 +520,7 @@ async function bootGame(file) {
   ejs = null;
   playing = null;
   renderKeys();
+  fps = 0;
   fastOn = false;
   keysHeld.clear();
   padHeld.clear();
@@ -471,6 +528,7 @@ async function bootGame(file) {
   romId = await fingerprint(file);
   $("empty").style.display = "none";
   setStatus(t("starting", { name: romName }));
+  const boosted = prefs.fast && !!cons.faster; // this console's speed boost is switched on
   const mine = (frame = document.createElement("iframe"));
   frame.title = romName;
   frame.tabIndex = -1;
@@ -480,6 +538,7 @@ async function bootGame(file) {
     bios: bios && { name: cons.bios.as, data: bios.data },
     pad: PAD_LAYOUT,
     keepPicture: !!cons.screen, // see captureScreen()
+    options: boosted ? cons.faster : null,
     volume: prefs.sound ? 1 : 0,
     language: prefs.ui === "es" ? "es-ES" : "en-US",
     onStart(emulator) {
@@ -487,7 +546,7 @@ async function bootGame(file) {
       ejs = emulator;
       playing = cons;
       renderKeys();
-      setStatus(t("playingRom", { name: romName }) + (cons.bios ? " · " + t(bios ? "biosOwn" : "biosBuiltin") : ""));
+      setStatus(t("playingRom", { name: romName }) + (cons.bios ? " · " + t(bios ? "biosOwn" : "biosBuiltin") : "") + (boosted ? " · " + t("fastTag") : ""));
       applyPrefs(); // volume and speed
       closeMenu(); // closes the menu if it was open and starts the game through syncRun()
     },

@@ -12,6 +12,8 @@
 //           the emulator (the PS1 core looks for a name that starts with "scph")
 //   screen  true for a console whose picture is drawn by the graphics card (3D consoles such as the N64). For
 //           these the emulator cannot hand over a screenshot, so Translate reads the picture off the screen.
+//   faster  only for a console that can be too slow in a browser: emulator settings that trade a little exactness
+//           for speed. They are used when that console's "speed boost" is switched on in the menu.
 //   touch   true if the on-screen touch buttons (A, B, L, R, Start, Select, D-pad) are enough for this console
 //   keys    the keyboard layout, as [label shown under the game, { key: button }].
 //           A key is named by its position on the keyboard (KeyZ, ArrowUp, Enter...), so it works on any layout.
@@ -52,6 +54,11 @@ const CONSOLES = {
     files: ["z64", "n64", "v64"],
     save: "srm", // one file that holds every kind of N64 save; other emulators use different files
     screen: true,
+    faster: {
+      "mupen64plus-CountPerOp": "3", // the emulated processor does a third less work per picture; a game that pushes the console hard can get choppier
+      "mupen64plus-EnableCopyColorToRDRAM": "Off", // finished pictures are not copied back into the game's memory; a few screen effects need that
+      "mupen64plus-EnableCopyDepthToRDRAM": "Off", // the same for the depth picture; a few light effects (lens flares) need that
+    },
     keys: [
       ["A", { KeyZ: 0 }],
       ["B", { KeyX: 1 }],
